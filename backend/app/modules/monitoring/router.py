@@ -2,8 +2,25 @@ import sqlite3
 import math
 from datetime import datetime, timedelta, timezone
 from typing import Optional, Literal, List, Tuple
-from fastapi import APIRouter, HTTPException, Depends, Query
+from fastapi import APIRouter, HTTPException, Depends, Path, Query
 from pydantic import BaseModel, Field
+from app.api_docs import (
+    BBOX_DOC,
+    GALAT_BBOX,
+    GALAT_JWT,
+    GALAT_KEY_MITRA,
+    TAG_MITRA,
+    HazardDetailOut,
+    HazardListOut,
+    OfficialIngestOut,
+    ReportCreatedOut,
+    ReportListOut,
+    SummaryOut,
+    VoteOut,
+    WeatherIngestOut,
+    galat,
+    sukses,
+)
 from app.config import DATA_DIR
 from app.shared.event_bus import event_bus
 from app.modules.iam.router import get_current_user, get_optional_user, require_internal_key, optional_api_key
@@ -366,23 +383,33 @@ def user_activity_counts(user_id: int) -> dict:
 
 
 class ReportCreateReq(BaseModel):
-    incident_type: Literal["genangan", "banjir", "macet_parah", "jalan_rusak", "kecelakaan"]
-    severity: int = Field(ge=1, le=5)
-    lat: float = Field(ge=-90, le=90)
-    lon: float = Field(ge=-180, le=180)
-    description: Optional[str] = Field(default="", max_length=300)
+    incident_type: Literal["genangan", "banjir", "macet_parah", "jalan_rusak", "kecelakaan"] = Field(
+        description="Jenis kejadian.", examples=["genangan"]
+    )
+    severity: int = Field(ge=1, le=5, description="Keparahan 1–5 (aplikasi: Ringan 2, Sedang 3, Berat 5).", examples=[3])
+    lat: float = Field(ge=-90, le=90, description="Lintang lokasi kejadian.", examples=[-6.8935])
+    lon: float = Field(ge=-180, le=180, description="Bujur lokasi kejadian.", examples=[107.5906])
+    description: Optional[str] = Field(
+        default="", max_length=300, description="Keterangan bebas, maksimal 300 karakter.",
+        examples=["Genangan sekitar 20 cm di Jl. Dr. Djunjunan"],
+    )
 
 
 class WeatherIngestReq(BaseModel):
-    rain_mm: float = Field(ge=0)
+    rain_mm: float = Field(ge=0, description="Curah hujan terkini (mm) dari Open-Meteo.", examples=[6.5])
 
 
 class OfficialReportIngestReq(BaseModel):
-    incident_type: Literal["genangan", "banjir", "macet_parah", "jalan_rusak", "kecelakaan"] = "banjir"
-    severity: int = Field(default=4, ge=1, le=5)
-    lat: float = Field(ge=-90, le=90)
-    lon: float = Field(ge=-180, le=180)
-    description: Optional[str] = Field(default="Laporan resmi PetaBencana.id", max_length=300)
+    incident_type: Literal["genangan", "banjir", "macet_parah", "jalan_rusak", "kecelakaan"] = Field(
+        default="banjir", examples=["banjir"]
+    )
+    severity: int = Field(default=4, ge=1, le=5, examples=[4])
+    lat: float = Field(ge=-90, le=90, examples=[-6.9219])
+    lon: float = Field(ge=-180, le=180, examples=[107.5955])
+    description: Optional[str] = Field(
+        default="Laporan resmi PetaBencana.id", max_length=300,
+        examples=["Laporan resmi PetaBencana.id: banjir setinggi 40 cm di Jl. Pagarsih"],
+    )
 
 
 def parse_bbox(bbox: Optional[str]):
@@ -399,12 +426,32 @@ def parse_bbox(bbox: Optional[str]):
     return parts  # min_lon, min_lat, max_lon, max_lat
 
 
-@router.get("/reports", summary="Daftar laporan kondisi jalan aktif")
+@router.get(
+    "/reports",
+    summary="Daftar laporan kondisi jalan aktif",
+    responses={**sukses(ReportListOut), **galat({**GALAT_BBOX, **GALAT_JWT})},
+)
 def list_reports(
-    bbox: Optional[str] = Query(None, description="min_lon,min_lat,max_lon,max_lat"),
-    mine: bool = Query(False, description="true = hanya laporan aktif milik pengguna login"),
+    bbox: Optional[str] = Query(None, **BBOX_DOC),
+    mine: bool = Query(False, description="`true` = hanya laporan aktif milik pengguna yang login (untuk layar Profil)."),
     user: dict = Depends(get_current_user),
 ):
+    """
+    Laporan individual yang belum kedaluwarsa, terbaru dulu, beserta jumlah konfirmasi/bantahan
+    dan tanggapan pengguna yang login (`my_vote`).
+
+    - Maksimal **100 laporan terbaru**; filter `bbox` diterapkan setelah batas itu.
+    - `confidence_score` sudah dikurangi peluruhan waktu (−0,08/jam).
+    - Identitas pelapor tidak pernah dikirim; hanya `is_mine` untuk laporan milik sendiri.
+    - Mitra yang butuh gambaran kondisi jalan sebaiknya memakai `GET /hazards` (tanpa JWT).
+
+    **Autentikasi:** `Authorization: Bearer <JWT>`.
+
+    ```bash
+    curl -H "Authorization: Bearer <JWT>" \\
+      "https://lululala.stei.fun/api/reports?bbox=107.55,-6.97,107.70,-6.85"
+    ```
+    """
     box = parse_bbox(bbox)
     now_iso = datetime.now(timezone.utc).isoformat()
     with get_db() as conn:
@@ -457,8 +504,32 @@ def list_reports(
     return {"total": len(result), "items": result}
 
 
-@router.post("/reports", status_code=201, summary="Ajukan laporan kondisi jalan baru")
+@router.post(
+    "/reports",
+    status_code=201,
+    summary="Ajukan laporan kondisi jalan baru",
+    responses={
+        **sukses(ReportCreatedOut, 201, "Laporan tersimpan."),
+        **galat({**GALAT_JWT, 429: "Batas maksimal 5 laporan per jam tercapai"}),
+    },
+)
 def create_report(body: ReportCreateReq, user: dict = Depends(get_current_user)):
+    """
+    Menyimpan laporan warga di lokasi tertentu. Laporan berlaku **3 jam**.
+
+    - Skor awal 0,45; naik jadi 0,60 untuk `genangan`/`banjir` saat hujan deras (`weather_factor` ≥ 0,5).
+    - Laporan digabung dengan laporan aktif sejenis dalam radius 300 m. Titik rawan baru terbentuk
+      bila skor gabungan ≥ 0,60; bila belum, `hazard_id` bernilai `null`.
+    - Maksimal **5 laporan per jam** per pengguna (`429`).
+
+    **Autentikasi:** `Authorization: Bearer <JWT>`.
+
+    ```bash
+    curl -X POST https://lululala.stei.fun/api/reports \\
+      -H "Authorization: Bearer <JWT>" -H "Content-Type: application/json" \\
+      -d '{"incident_type": "genangan", "severity": 3, "lat": -6.8935, "lon": 107.5906, "description": "Genangan 20 cm"}'
+    ```
+    """
     now = datetime.now(timezone.utc)
     one_hour_ago = (now - timedelta(hours=1)).isoformat()
     with get_db() as conn:
@@ -543,21 +614,91 @@ def _vote_report(report_id: int, user_id: int, vote_type: str, delta: float):
     }
 
 
-@router.post("/reports/{report_id}/confirmations", summary="Konfirmasi laporan warga lain (+0.20)")
-def confirm_report(report_id: int, user: dict = Depends(get_current_user)):
+GALAT_VOTE = galat({
+    **GALAT_JWT,
+    400: "Pelapor tidak dapat mengonfirmasi atau membantah laporannya sendiri",
+    404: "Laporan tidak ditemukan",
+    409: "Anda sudah memberikan respon pada laporan ini",
+})
+
+
+@router.post(
+    "/reports/{report_id}/confirmations",
+    summary="Konfirmasi laporan warga lain (+0.20)",
+    responses={**sukses(VoteOut), **GALAT_VOTE},
+)
+def confirm_report(
+    report_id: int = Path(description="ID laporan yang dikonfirmasi (`target_report_id` dari detail titik rawan).", examples=[12]),
+    user: dict = Depends(get_current_user),
+):
+    """
+    Menyatakan kejadian pada laporan ini memang ada. Skor laporan naik **+0,20** dan titik rawannya
+    dihitung ulang; bila titik rawan menjadi Aktif, `emitted_events` memuat `TitikRawanAktif` dan rute
+    rutin yang terdampak mendapat peringatan.
+
+    - Satu pengguna hanya bisa menanggapi satu laporan sekali (konfirmasi **atau** bantah), `409` bila diulang.
+    - Tidak bisa menanggapi laporan sendiri (`400`).
+
+    **Autentikasi:** `Authorization: Bearer <JWT>`.
+
+    ```bash
+    curl -X POST -H "Authorization: Bearer <JWT>" \\
+      https://lululala.stei.fun/api/reports/12/confirmations
+    ```
+    """
     return _vote_report(report_id, user["user_id"], "confirmation", +0.20)
 
 
-@router.post("/reports/{report_id}/disputes", summary="Bantah laporan warga lain (-0.25)")
-def dispute_report(report_id: int, user: dict = Depends(get_current_user)):
+@router.post(
+    "/reports/{report_id}/disputes",
+    summary="Bantah laporan warga lain (-0.25)",
+    responses={**sukses(VoteOut), **GALAT_VOTE},
+)
+def dispute_report(
+    report_id: int = Path(description="ID laporan yang dibantah.", examples=[12]),
+    user: dict = Depends(get_current_user),
+):
+    """
+    Menyatakan kejadian pada laporan ini sudah tidak ada atau tidak benar. Skor laporan turun **−0,25**
+    dan titik rawannya dihitung ulang (bisa turun menjadi Mereda atau Selesai).
+
+    Aturan sama dengan konfirmasi: sekali per laporan (`409`), bukan laporan sendiri (`400`).
+
+    **Autentikasi:** `Authorization: Bearer <JWT>`.
+
+    ```bash
+    curl -X POST -H "Authorization: Bearer <JWT>" \\
+      https://lululala.stei.fun/api/reports/12/disputes
+    ```
+    """
     return _vote_report(report_id, user["user_id"], "dispute", -0.25)
 
 
-@router.get("/hazards", summary="Daftar titik rawan agregat aktif/mereda (tanpa identitas pelapor)")
+@router.get(
+    "/hazards",
+    tags=[TAG_MITRA],
+    summary="Daftar titik rawan agregat aktif/mereda (tanpa identitas pelapor)",
+    responses={**sukses(HazardListOut), **galat({**GALAT_BBOX, **GALAT_KEY_MITRA})},
+)
 def list_hazards(
-    bbox: Optional[str] = Query(None, description="min_lon,min_lat,max_lon,max_lat"),
+    bbox: Optional[str] = Query(None, **BBOX_DOC),
     _: Optional[str] = Depends(optional_api_key),
 ):
+    """
+    Titik rawan berstatus **Aktif** atau **Mereda** di Kota Bandung, diurutkan dari skor tertinggi.
+    Cocok untuk menampilkan penanda di peta.
+
+    - Skor dan status dihitung ulang saat dibaca (laporan kedaluwarsa tidak dihitung), jadi data selalu terkini.
+    - Titik rawan `Selesai` tidak dikirim.
+    - Tidak memuat identitas pelapor. Detail laporan anggota ada di `GET /hazards/{hazard_id}`.
+
+    **Autentikasi:** `X-API-Key` opsional (key yang salah ditolak `401`).
+
+    ```bash
+    curl -H "X-API-Key: <API_KEY>" \\
+      "https://lululala.stei.fun/api/hazards?bbox=107.55,-6.97,107.70,-6.85"
+    ```
+    """
     box = parse_bbox(bbox)
     with get_db() as conn:
         rows = refresh_active_hazards(conn)
@@ -572,8 +713,29 @@ def list_hazards(
     return {"city": "Bandung", "total": len(items), "hazards": items}
 
 
-@router.get("/hazards/{hazard_id}", summary="Detail titik rawan + laporan anggota (JWT opsional untuk is_mine/my_vote)")
-def hazard_detail(hazard_id: int, user: Optional[dict] = Depends(get_optional_user)):
+@router.get(
+    "/hazards/{hazard_id}",
+    summary="Detail titik rawan + laporan anggota (JWT opsional untuk is_mine/my_vote)",
+    responses={**sukses(HazardDetailOut), **galat({**GALAT_JWT, 404: "Titik rawan tidak ditemukan"})},
+)
+def hazard_detail(
+    hazard_id: int = Path(description="ID titik rawan dari `GET /hazards`.", examples=[3]),
+    user: Optional[dict] = Depends(get_optional_user),
+):
+    """
+    Data titik rawan beserta riwayat laporan anggotanya (termasuk yang sudah kedaluwarsa, ditandai
+    `active: false`) dan data hujan terkini.
+
+    - `target_report_id` adalah laporan yang dituju tombol Konfirmasi/Bantah di aplikasi.
+    - Tanpa JWT, `is_mine` selalu `false` dan `my_vote` selalu `null`. JWT yang dikirim tetap harus valid.
+    - Status bisa `Selesai` bila titik rawan sudah meluruh sejak terakhir dibuka.
+
+    **Autentikasi:** `Authorization: Bearer <JWT>` opsional.
+
+    ```bash
+    curl https://lululala.stei.fun/api/hazards/3
+    ```
+    """
     with get_db() as conn:
         anonymize_expired_reports(conn)
         hazard = conn.execute("SELECT * FROM hazards WHERE id = ?", (hazard_id,)).fetchone()
@@ -657,13 +819,51 @@ def _build_bandung_summary():
     }
 
 
-@router.get("/summary", summary="Ringkasan kondisi jalan Kota Bandung")
+@router.get(
+    "/summary",
+    tags=[TAG_MITRA],
+    summary="Ringkasan kondisi jalan Kota Bandung",
+    responses={**sukses(SummaryOut), **galat(GALAT_KEY_MITRA)},
+)
 def city_summary(_: Optional[str] = Depends(optional_api_key)):
+    """
+    Angka ringkas kondisi jalan Bandung saat ini: jumlah titik rawan Aktif dan Mereda, laporan aktif,
+    perkiraan jumlah warga yang melapor hari ini, dan data hujan terkini.
+
+    Cocok untuk kartu ringkasan atau *dashboard*. Sama persis dengan `GET /cities/bandung/summary`.
+
+    **Autentikasi:** `X-API-Key` opsional.
+
+    ```bash
+    curl https://lululala.stei.fun/api/summary
+    ```
+    """
     return _build_bandung_summary()
 
 
-@router.get("/cities/{kota}/summary", summary="Ringkasan kondisi jalan berdasarkan kota (Lampiran C)")
-def city_summary_by_name(kota: str, _: Optional[str] = Depends(optional_api_key)):
+@router.get(
+    "/cities/{kota}/summary",
+    tags=[TAG_MITRA],
+    summary="Ringkasan kondisi jalan berdasarkan kota (Lampiran C)",
+    responses={
+        **sukses(SummaryOut),
+        **galat({**GALAT_KEY_MITRA, 404: "Saat ini cakupan LintasSiaga (Lululala) Rilis 1 terbatas pada Kota Bandung"}),
+    },
+)
+def city_summary_by_name(
+    kota: str = Path(description="Nama kota, tidak peka huruf besar/kecil. Saat ini hanya `bandung`.", examples=["bandung"]),
+    _: Optional[str] = Depends(optional_api_key),
+):
+    """
+    Ringkasan kondisi jalan per kota, bentuk respons sama dengan `GET /summary`.
+    Kota selain Bandung dibalas `404` karena belum ada datanya.
+
+    **Autentikasi:** `X-API-Key` opsional.
+
+    ```bash
+    curl https://lululala.stei.fun/api/cities/bandung/summary
+    ```
+    """
     if kota.strip().lower() != "bandung":
         raise HTTPException(
             status_code=404,
@@ -672,8 +872,24 @@ def city_summary_by_name(kota: str, _: Optional[str] = Depends(optional_api_key)
     return _build_bandung_summary()
 
 
-@router.post("/internal/weather", status_code=201, summary="Ingest faktor cuaca dari layanan integrasi (X-Internal-Key)")
+GALAT_INTERNAL = galat({401: "Internal key tidak valid"})
+
+
+@router.post(
+    "/internal/weather",
+    status_code=201,
+    summary="[Internal] Ingest faktor cuaca dari layanan integrasi (X-Internal-Key)",
+    responses={**sukses(WeatherIngestOut, 201, "Data hujan tersimpan."), **GALAT_INTERNAL},
+)
 def ingest_weather(body: WeatherIngestReq, _: str = Depends(require_internal_key)):
+    """
+    **Bukan untuk mitra.** Dipanggil layanan integrasi Lululala untuk menyimpan curah hujan terkini dari Open-Meteo.
+
+    `weather_factor` = `rain_mm` ÷ 10, maksimal 1,2. Nilai terbaru dipakai di penilaian risiko rute,
+    skor awal laporan genangan/banjir, dan ringkasan kota.
+
+    **Autentikasi:** `X-Internal-Key`.
+    """
     factor = round(min(1.2, body.rain_mm / 10.0), 2)
     now_iso = datetime.now(timezone.utc).isoformat()
     with get_db() as conn:
@@ -684,8 +900,21 @@ def ingest_weather(body: WeatherIngestReq, _: str = Depends(require_internal_key
     return {"rain_mm": body.rain_mm, "weather_factor": factor, "recorded_at": now_iso}
 
 
-@router.post("/internal/official-reports", status_code=201, summary="Ingest laporan resmi PetaBencana.id (X-Internal-Key)")
+@router.post(
+    "/internal/official-reports",
+    status_code=201,
+    summary="[Internal] Ingest laporan resmi PetaBencana.id (X-Internal-Key)",
+    responses={**sukses(OfficialIngestOut, 201, "Laporan resmi tersimpan."), **GALAT_INTERNAL},
+)
 def ingest_official_report(body: OfficialReportIngestReq, _: str = Depends(require_internal_key)):
+    """
+    **Bukan untuk mitra.** Dipanggil layanan integrasi Lululala untuk memasukkan laporan resmi PetaBencana.id.
+
+    Laporan resmi bersumber `petabencana`, skor awal **0,85** (langsung cukup membentuk titik rawan Aktif),
+    dan berlaku **4 jam**.
+
+    **Autentikasi:** `X-Internal-Key`.
+    """
     now = datetime.now(timezone.utc)
     with get_db() as conn:
         cur = conn.execute(

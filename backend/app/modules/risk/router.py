@@ -4,8 +4,21 @@ import math
 import re
 from datetime import datetime, timedelta, timezone
 from typing import List, Literal, Optional, Union
-from fastapi import APIRouter, HTTPException, Depends, Query
+from fastapi import APIRouter, HTTPException, Depends, Path, Query
 from pydantic import BaseModel, Field, field_validator
+from app.api_docs import (
+    GALAT_JWT,
+    GALAT_KEY_MITRA,
+    TAG_MITRA,
+    AlertListOut,
+    CommuteListOut,
+    CommuteOut,
+    CommuteRiskOut,
+    DeletedOut,
+    RiskOut,
+    galat,
+    sukses,
+)
 from app.config import DATA_DIR
 from app.shared.event_bus import event_bus
 from app.modules.iam.router import get_current_user, require_api_key
@@ -269,22 +282,43 @@ def _commute_out(row, with_risk: bool = False) -> dict:
 
 
 class SegmentPoint(BaseModel):
-    lat: float = Field(ge=-90, le=90)
-    lon: float = Field(ge=-180, le=180)
+    lat: float = Field(ge=-90, le=90, examples=[-6.9158])
+    lon: float = Field(ge=-180, le=180, examples=[107.6611])
+
+
+SEGMENTS_DOC = (
+    "Jalur rute sebagai daftar titik berurutan dari asal ke tujuan (mis. hasil OSRM/Google Directions). "
+    "Dengan ≥ 2 titik, risiko dihitung dari titik rawan dalam 300 m dari jalur ini; tanpa itu, dari garis lurus asal–tujuan."
+)
+SEGMENTS_CONTOH = [[
+    {"lat": -6.9158, "lon": 107.6611},
+    {"lat": -6.9110, "lon": 107.6480},
+    {"lat": -6.9000, "lon": 107.6250},
+    {"lat": -6.8915, "lon": 107.6107},
+]]
 
 
 class CommuteReq(BaseModel):
-    name: str = Field(min_length=2, max_length=120)
-    origin_lat: float = Field(ge=-90, le=90)
-    origin_lon: float = Field(ge=-180, le=180)
-    dest_lat: float = Field(ge=-90, le=90)
-    dest_lon: float = Field(ge=-180, le=180)
+    name: str = Field(min_length=2, max_length=120, description="Nama rute, 2–120 karakter.", examples=["Antapani -> ITB Ganesha"])
+    origin_lat: float = Field(ge=-90, le=90, examples=[-6.9158])
+    origin_lon: float = Field(ge=-180, le=180, examples=[107.6611])
+    dest_lat: float = Field(ge=-90, le=90, examples=[-6.8915])
+    dest_lon: float = Field(ge=-180, le=180, examples=[107.6107])
     # Format baru: daftar kode hari ["sen","sel",...]; format lama: teks bebas (mis. "Senin-Jumat").
-    days: Union[List[Literal["sen", "sel", "rab", "kam", "jum", "sab", "min"]], str] = "Senin-Jumat"
-    departure_time: str = Field(default="06:45", min_length=4, max_length=10)
-    segments: Optional[List[SegmentPoint]] = None
-    origin_label: Optional[str] = Field(default=None, max_length=80)
-    dest_label: Optional[str] = Field(default=None, max_length=80)
+    days: Union[List[Literal["sen", "sel", "rab", "kam", "jum", "sab", "min"]], str] = Field(
+        default="Senin-Jumat",
+        description=(
+            "Hari berangkat. **Disarankan** daftar kode hari `sen, sel, rab, kam, jum, sab, min` (urutan bebas, "
+            "disimpan urut Senin–Minggu). Teks lama seperti `Senin-Jumat` (2–60 karakter) masih diterima apa adanya."
+        ),
+        examples=[["sen", "sel", "rab", "kam", "jum"]],
+    )
+    departure_time: str = Field(
+        default="06:45", min_length=4, max_length=10, description="Jam berangkat `HH:MM` (WIB).", examples=["06:45"]
+    )
+    segments: Optional[List[SegmentPoint]] = Field(default=None, description=SEGMENTS_DOC, examples=[None])
+    origin_label: Optional[str] = Field(default=None, max_length=80, description="Nama tempat asal untuk tampilan.", examples=["Antapani"])
+    dest_label: Optional[str] = Field(default=None, max_length=80, description="Nama tempat tujuan untuk tampilan.", examples=["ITB Ganesha"])
 
     @field_validator("days")
     @classmethod
@@ -301,18 +335,42 @@ class CommuteReq(BaseModel):
 
 
 class RouteRiskPostReq(BaseModel):
-    from_lat: float = Field(ge=-90, le=90)
-    from_lon: float = Field(ge=-180, le=180)
-    to_lat: float = Field(ge=-90, le=90)
-    to_lon: float = Field(ge=-180, le=180)
-    segments: Optional[List[SegmentPoint]] = None
+    from_lat: float = Field(ge=-90, le=90, description="Lintang titik asal.", examples=[-6.9158])
+    from_lon: float = Field(ge=-180, le=180, description="Bujur titik asal.", examples=[107.6611])
+    to_lat: float = Field(ge=-90, le=90, description="Lintang titik tujuan.", examples=[-6.8915])
+    to_lon: float = Field(ge=-180, le=180, description="Bujur titik tujuan.", examples=[107.6107])
+    segments: Optional[List[SegmentPoint]] = Field(default=None, description=SEGMENTS_DOC, examples=SEGMENTS_CONTOH)
 
 
-@router.get("/commutes", summary="Daftar rute rutin milik pengguna login")
+ID_RUTE = dict(description="ID rute rutin milik pengguna yang login.", examples=[5])
+GALAT_RUTE = galat({**GALAT_JWT, 404: "Rute rutin tidak ditemukan"})
+
+
+@router.get(
+    "/commutes",
+    summary="Daftar rute rutin milik pengguna login",
+    responses={**sukses(CommuteListOut), **galat(GALAT_JWT)},
+)
 def list_commutes(
-    include_risk: bool = Query(False, description="true = sertakan ringkasan risiko per rute"),
+    include_risk: bool = Query(
+        False, description="`true` = sertakan penilaian risiko terkini (`risk`) per rute. Respons lebih lambat."
+    ),
     user: dict = Depends(get_current_user),
 ):
+    """
+    Semua rute rutin milik pengguna, terbaru dulu.
+
+    - Baca hari dari `days_list` (selalu kode hari), bukan `days` (bisa berformat lama).
+    - `segments_json` berupa **string** JSON, bukan array; lakukan `JSON.parse` bila perlu.
+    - Dengan `include_risk=true`, tiap rute memuat `risk` yang sama bentuknya dengan `GET /route-risk`.
+      Penilaian ini tidak membuat peringatan; peringatan dibuat oleh `GET /commutes/{commute_id}/risk`.
+
+    **Autentikasi:** `Authorization: Bearer <JWT>`.
+
+    ```bash
+    curl -H "Authorization: Bearer <JWT>" "https://lululala.stei.fun/api/commutes?include_risk=true"
+    ```
+    """
     with get_db() as conn:
         rows = conn.execute(
             "SELECT * FROM commute_routes WHERE user_id = ? ORDER BY id DESC",
@@ -326,8 +384,31 @@ def count_user_commutes(user_id: int) -> int:
         return conn.execute("SELECT COUNT(*) FROM commute_routes WHERE user_id = ?", (user_id,)).fetchone()[0]
 
 
-@router.post("/commutes", status_code=201, summary="Simpan rute rutin baru")
+@router.post(
+    "/commutes",
+    status_code=201,
+    summary="Simpan rute rutin baru",
+    responses={**sukses(CommuteOut, 201, "Rute tersimpan."), **galat(GALAT_JWT)},
+)
 def create_commute(body: CommuteReq, user: dict = Depends(get_current_user)):
+    """
+    Menyimpan rute perjalanan rutin (asal, tujuan, hari, jam berangkat) milik pengguna.
+
+    - `days` sebaiknya dikirim sebagai daftar kode hari, misalnya `["sen","rab","jum"]`; disimpan sebagai `"sen,rab,jum"`.
+      Daftar kosong atau kode di luar `sen…min` ditolak `422`.
+    - `segments` opsional; dengan jalur, penilaian risiko lebih akurat.
+    - Rute baru dinilai otomatis setiap ada titik rawan baru yang Aktif; bila terdampak, peringatan muncul di `GET /alerts`.
+
+    **Autentikasi:** `Authorization: Bearer <JWT>`.
+
+    ```bash
+    curl -X POST https://lululala.stei.fun/api/commutes \\
+      -H "Authorization: Bearer <JWT>" -H "Content-Type: application/json" \\
+      -d '{"name": "Antapani -> ITB Ganesha", "origin_lat": -6.9158, "origin_lon": 107.6611,
+           "dest_lat": -6.8915, "dest_lon": 107.6107, "days": ["sen","sel","rab","kam","jum"],
+           "departure_time": "06:45", "origin_label": "Antapani", "dest_label": "ITB Ganesha"}'
+    ```
+    """
     seg_json = json.dumps([s.model_dump() for s in body.segments]) if body.segments else None
     with get_db() as conn:
         cur = conn.execute(
@@ -355,8 +436,28 @@ def create_commute(body: CommuteReq, user: dict = Depends(get_current_user)):
     return _commute_out(row)
 
 
-@router.put("/commutes/{commute_id}", summary="Perbarui rute rutin milik sendiri")
-def update_commute(commute_id: int, body: CommuteReq, user: dict = Depends(get_current_user)):
+@router.put(
+    "/commutes/{commute_id}",
+    summary="Perbarui rute rutin milik sendiri",
+    responses={**sukses(CommuteOut), **GALAT_RUTE},
+)
+def update_commute(body: CommuteReq, commute_id: int = Path(**ID_RUTE), user: dict = Depends(get_current_user)):
+    """
+    **Mengganti seluruh isi** rute dengan body yang dikirim (bukan pembaruan sebagian).
+    Field yang tidak dikirim kembali ke nilai bawaan: `days` → `"Senin-Jumat"`, `departure_time` → `"06:45"`,
+    `segments`/`origin_label`/`dest_label` → `null`. Kirim ulang semua field yang ingin dipertahankan.
+
+    Rute milik pengguna lain dibalas `404`.
+
+    **Autentikasi:** `Authorization: Bearer <JWT>`.
+
+    ```bash
+    curl -X PUT https://lululala.stei.fun/api/commutes/5 \\
+      -H "Authorization: Bearer <JWT>" -H "Content-Type: application/json" \\
+      -d '{"name": "Antapani -> ITB Ganesha", "origin_lat": -6.9158, "origin_lon": 107.6611,
+           "dest_lat": -6.8915, "dest_lon": 107.6107, "days": ["sab","min"], "departure_time": "08:00"}'
+    ```
+    """
     seg_json = json.dumps([s.model_dump() for s in body.segments]) if body.segments else None
     with get_db() as conn:
         existing = conn.execute(
@@ -390,8 +491,22 @@ def update_commute(commute_id: int, body: CommuteReq, user: dict = Depends(get_c
     return _commute_out(row)
 
 
-@router.delete("/commutes/{commute_id}", summary="Hapus rute rutin milik sendiri")
-def delete_commute(commute_id: int, user: dict = Depends(get_current_user)):
+@router.delete(
+    "/commutes/{commute_id}",
+    summary="Hapus rute rutin milik sendiri",
+    responses={**sukses(DeletedOut), **GALAT_RUTE},
+)
+def delete_commute(commute_id: int = Path(**ID_RUTE), user: dict = Depends(get_current_user)):
+    """
+    Menghapus rute secara permanen. Rute milik pengguna lain atau yang sudah terhapus dibalas `404`.
+    Peringatan lama untuk rute ini tetap ada di `GET /alerts`.
+
+    **Autentikasi:** `Authorization: Bearer <JWT>`.
+
+    ```bash
+    curl -X DELETE -H "Authorization: Bearer <JWT>" https://lululala.stei.fun/api/commutes/5
+    ```
+    """
     with get_db() as conn:
         cur = conn.execute(
             "DELETE FROM commute_routes WHERE id = ? AND user_id = ?",
@@ -402,8 +517,24 @@ def delete_commute(commute_id: int, user: dict = Depends(get_current_user)):
     return {"deleted": True, "id": commute_id}
 
 
-@router.get("/commutes/{commute_id}/risk", summary="Nilai risiko rute rutin & buat peringatan bila Waspada/Hindari")
-def get_commute_risk(commute_id: int, user: dict = Depends(get_current_user)):
+@router.get(
+    "/commutes/{commute_id}/risk",
+    summary="Nilai risiko rute rutin & buat peringatan bila Waspada/Hindari",
+    responses={**sukses(CommuteRiskOut), **GALAT_RUTE},
+)
+def get_commute_risk(commute_id: int = Path(**ID_RUTE), user: dict = Depends(get_current_user)):
+    """
+    Menilai risiko rute rutin saat ini (rumus sama dengan `GET /route-risk`, memakai `segments` rute bila ada).
+
+    Bila hasilnya **Waspada** atau **Hindari**, sebuah peringatan disimpan ke `GET /alerts`.
+    Peringatan yang sama persis tidak dicatat ulang dalam 60 detik.
+
+    **Autentikasi:** `Authorization: Bearer <JWT>`.
+
+    ```bash
+    curl -H "Authorization: Bearer <JWT>" https://lululala.stei.fun/api/commutes/5/risk
+    ```
+    """
     with get_db() as conn:
         route = conn.execute(
             "SELECT * FROM commute_routes WHERE id = ? AND user_id = ?",
@@ -423,8 +554,24 @@ def get_commute_risk(commute_id: int, user: dict = Depends(get_current_user)):
     return {"commute_id": commute_id, "route_name": route["name"], **result}
 
 
-@router.get("/alerts", summary="Daftar peringatan perjalanan milik pengguna login")
+@router.get(
+    "/alerts",
+    summary="Daftar peringatan perjalanan milik pengguna login",
+    responses={**sukses(AlertListOut), **galat(GALAT_JWT)},
+)
 def list_alerts(user: dict = Depends(get_current_user)):
+    """
+    Maksimal 30 peringatan terbaru untuk rute rutin pengguna. Peringatan dibuat saat:
+
+    - pengguna membuka `GET /commutes/{commute_id}/risk` dan hasilnya Waspada/Hindari, atau
+    - sistem menerbitkan titik rawan Aktif (event `TitikRawanAktif`) yang membuat rute pengguna Waspada/Hindari.
+
+    **Autentikasi:** `Authorization: Bearer <JWT>`.
+
+    ```bash
+    curl -H "Authorization: Bearer <JWT>" https://lululala.stei.fun/api/alerts
+    ```
+    """
     with get_db() as conn:
         rows = conn.execute(
             "SELECT * FROM alerts WHERE user_id = ? ORDER BY id DESC LIMIT 30",
@@ -433,12 +580,54 @@ def list_alerts(user: dict = Depends(get_current_user)):
     return {"total": len(rows), "items": [dict(r) for r in rows]}
 
 
-@router.get("/route-risk", summary="Penilaian risiko rute publik via corridor fallback (X-API-Key)")
+GALAT_ROUTE_RISK = galat({**GALAT_KEY_MITRA, 400: "Format koordinat harus lat,lon"})
+
+
+@router.get(
+    "/route-risk",
+    tags=[TAG_MITRA],
+    summary="Penilaian risiko rute publik via corridor fallback (X-API-Key)",
+    responses={**sukses(RiskOut), **GALAT_ROUTE_RISK},
+)
 def public_route_risk_get(
-    from_coord: str = Query(..., alias="from", description="Koordinat asal, format: lat,lon"),
-    to_coord: str = Query(..., alias="to", description="Koordinat tujuan, format: lat,lon"),
+    from_coord: str = Query(
+        ...,
+        alias="from",
+        description="Koordinat asal, format **`lat,lon`**.",
+        openapi_examples={"antapani": {"summary": "Antapani", "value": "-6.9158,107.6611"}},
+    ),
+    to_coord: str = Query(
+        ...,
+        alias="to",
+        description="Koordinat tujuan, format **`lat,lon`**.",
+        openapi_examples={"itb": {"summary": "ITB Ganesha", "value": "-6.8915,107.6107"}},
+    ),
     _: str = Depends(require_api_key),
 ):
+    """
+    **Endpoint utama untuk mitra.** Menilai seberapa berisiko perjalanan dari titik asal ke tujuan saat ini.
+
+    Dihitung dari titik rawan **Aktif** dalam **500 m** dari garis lurus asal–tujuan (`corridor_fallback`)
+    ditambah faktor hujan:
+
+    `risk_score = Σ (severity × 0,5 × confidence_score) + weather_factor`
+
+    | `risk_level` | Syarat |
+    |---|---|
+    | `Hindari` | skor ≥ 2,5 |
+    | `Waspada` | skor ≥ 1,0 atau `weather_factor` ≥ 0,8 |
+    | `Aman` | selain itu |
+
+    `causes` berisi titik rawan penyebabnya (kosong bila Aman tanpa titik rawan). Untuk rute berbelok,
+    pakai `POST /route-risk` dengan `segments` agar hasil lebih akurat.
+
+    **Autentikasi:** `X-API-Key` **wajib**.
+
+    ```bash
+    curl -H "X-API-Key: <API_KEY>" \\
+      "https://lululala.stei.fun/api/route-risk?from=-6.9158,107.6611&to=-6.8915,107.6107"
+    ```
+    """
     try:
         o_lat, o_lon = [float(x.strip()) for x in from_coord.split(",")]
         d_lat, d_lon = [float(x.strip()) for x in to_coord.split(",")]
@@ -447,7 +636,30 @@ def public_route_risk_get(
     return evaluate_route_risk(o_lat, o_lon, d_lat, d_lon, None)
 
 
-@router.post("/route-risk", summary="Penilaian risiko rute publik dengan segmen opsional (X-API-Key)")
+@router.post(
+    "/route-risk",
+    tags=[TAG_MITRA],
+    summary="Penilaian risiko rute publik dengan segmen opsional (X-API-Key)",
+    responses={**sukses(RiskOut), **galat(GALAT_KEY_MITRA)},
+)
 def public_route_risk_post(body: RouteRiskPostReq, _: str = Depends(require_api_key)):
+    """
+    Sama dengan `GET /route-risk`, tetapi bisa menyertakan **jalur sebenarnya** (`segments`), misalnya
+    hasil OSRM atau Google Directions.
+
+    - Dengan ≥ 2 titik `segments`: dihitung titik rawan Aktif dalam **300 m** dari jalur itu (`matching_mode: segments`).
+    - Tanpa `segments` atau hanya 1 titik: sama dengan GET, garis lurus asal–tujuan radius 500 m (`corridor_fallback`).
+    - Koordinat di luar rentang (lat ±90, lon ±180) ditolak `422`.
+
+    **Autentikasi:** `X-API-Key` **wajib**.
+
+    ```bash
+    curl -X POST https://lululala.stei.fun/api/route-risk \\
+      -H "X-API-Key: <API_KEY>" -H "Content-Type: application/json" \\
+      -d '{"from_lat": -6.9158, "from_lon": 107.6611, "to_lat": -6.8915, "to_lon": 107.6107,
+           "segments": [{"lat": -6.9158, "lon": 107.6611}, {"lat": -6.9110, "lon": 107.6480},
+                        {"lat": -6.8915, "lon": 107.6107}]}'
+    ```
+    """
     segs = [s.model_dump() for s in body.segments] if body.segments else None
     return evaluate_route_risk(body.from_lat, body.from_lon, body.to_lat, body.to_lon, segs)

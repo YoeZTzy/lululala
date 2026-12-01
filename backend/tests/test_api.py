@@ -392,7 +392,30 @@ async def run_all_tests():
             for cid10 in (c10["id"], c10s["id"]):
                 assert (await asgi_req("DELETE", f"/api/commutes/{cid10}", headers=demo_hdr))[0] == 200
             print("[OK] 10. Payload Tambah Rute: days array/teks + label + jam di POST & PUT, loc 422 per field")
-            print("\n=== SEMUA 10 SUITE PENGUJIAN KONTRAK API LULULALA LOLOS 100% ===")
+
+            # 11. Dokumentasi Swagger sesuai respons asli: skema dokumentasi memvalidasi respons nyata,
+            #     setiap operasi punya deskripsi, dan endpoint mitra ada di grup Mitra.
+            import app.api_docs as D
+
+            mitra_hdr = {"X-API-Key": "lululala-mitra-01"}
+            st, rr = await asgi_req("GET", "/api/route-risk?from=-6.9158,107.6611&to=-6.8915,107.6107", headers=mitra_hdr)
+            D.RiskOut.model_validate(rr)
+            st, hz = await asgi_req("GET", "/api/hazards", headers=mitra_hdr)
+            D.HazardListOut.model_validate(hz)
+            st, hd = await asgi_req("GET", f"/api/hazards/{hz['hazards'][0]['id']}", headers=demo_hdr)
+            D.HazardDetailOut.model_validate(hd)
+            D.SummaryOut.model_validate((await asgi_req("GET", "/api/summary"))[1])
+            D.MeOut.model_validate((await asgi_req("GET", "/api/me", headers=demo_hdr))[1])
+            D.CommuteListOut.model_validate((await asgi_req("GET", "/api/commutes?include_risk=true", headers=demo_hdr))[1])
+            D.ReportListOut.model_validate((await asgi_req("GET", "/api/reports", headers=demo_hdr))[1])
+            D.AlertListOut.model_validate((await asgi_req("GET", "/api/alerts", headers=demo_hdr))[1])
+            st, oa = await asgi_req("GET", "/api/openapi.json")
+            ops = [(p, m, o) for p, v in oa["paths"].items() for m, o in v.items()]
+            assert all(o.get("description") for _, _, o in ops), [(p, m) for p, m, o in ops if not o.get("description")]
+            mitra = {(p, m) for p, m, o in ops if D.TAG_MITRA in o["tags"]}
+            assert {("/api/route-risk", "get"), ("/api/route-risk", "post"), ("/api/hazards", "get"), ("/api/summary", "get")} <= mitra
+            print("[OK] 11. Dokumentasi Swagger: skema respons cocok dengan respons asli, deskripsi lengkap, grup Mitra")
+            print("\n=== SEMUA 11 SUITE PENGUJIAN KONTRAK API LULULALA LOLOS 100% ===")
     finally:
         shutil.rmtree(TEST_DATA_DIR, ignore_errors=True)
 

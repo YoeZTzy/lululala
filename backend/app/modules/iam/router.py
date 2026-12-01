@@ -16,6 +16,7 @@ from app.config import (
     PARTNER_API_KEYS,
     INTERNAL_INGEST_KEY,
 )
+from app.api_docs import GALAT_JWT, AuthOut, ProfileOut, galat, sukses
 
 router = APIRouter(prefix="/api", tags=["Identitas & Akses"])
 DB_PATH = DATA_DIR / "iam.db"
@@ -72,14 +73,14 @@ def init_iam_db():
 
 
 class RegisterReq(BaseModel):
-    name: str = Field(min_length=2, max_length=100)
-    email: EmailStr
-    password: str = Field(min_length=6, max_length=128)
+    name: str = Field(min_length=2, max_length=100, description="Nama tampilan, 2–100 karakter.", examples=["Rani Komuter"])
+    email: EmailStr = Field(description="Email unik; disimpan dalam huruf kecil.", examples=["rani@contoh.id"])
+    password: str = Field(min_length=6, max_length=128, description="Minimal 6 karakter.", examples=["Rahasia123"])
 
 
 class LoginReq(BaseModel):
-    email: EmailStr
-    password: str = Field(min_length=1, max_length=128)
+    email: EmailStr = Field(examples=["demo@lululala.id"])
+    password: str = Field(min_length=1, max_length=128, examples=["Demo1234!"])
 
 
 def create_token(user_id: int, email: str) -> str:
@@ -126,8 +127,28 @@ def require_internal_key(x_internal_key: Optional[str] = Security(internal_key_s
     return x_internal_key
 
 
-@router.post("/auth/register", status_code=201, summary="Registrasi akun komuter baru")
+@router.post(
+    "/auth/register",
+    status_code=201,
+    summary="Registrasi akun komuter baru",
+    responses={
+        **sukses(AuthOut, 201, "Akun dibuat dan langsung login."),
+        **galat({400: "Nama minimal 2 karakter", 409: "Email sudah terdaftar"}),
+    },
+)
 def register(body: RegisterReq):
+    """
+    Membuat akun pengguna aplikasi dan langsung mengembalikan JWT, jadi tidak perlu login lagi.
+
+    - Nama dipangkas spasinya; email disimpan huruf kecil.
+    - Token berlaku 24 jam. Kirim sebagai `Authorization: Bearer <access_token>`.
+
+    ```bash
+    curl -X POST https://lululala.stei.fun/api/auth/register \\
+      -H "Content-Type: application/json" \\
+      -d '{"name": "Rani Komuter", "email": "rani@contoh.id", "password": "Rahasia123"}'
+    ```
+    """
     clean_name = body.name.strip()
     clean_email = body.email.strip().lower()
     if len(clean_name) < 2:
@@ -150,8 +171,24 @@ def register(body: RegisterReq):
     }
 
 
-@router.post("/auth/login", summary="Login komuter untuk memperoleh JWT")
+@router.post(
+    "/auth/login",
+    summary="Login komuter untuk memperoleh JWT",
+    responses={**sukses(AuthOut), **galat({401: "Email atau password salah"})},
+)
 def login(body: LoginReq):
+    """
+    Menukar email + password dengan JWT yang berlaku 24 jam. Saat token kedaluwarsa, endpoint JWT
+    membalas `401`; login lagi untuk token baru.
+
+    Akun demo: `demo@lululala.id` / `Demo1234!`.
+
+    ```bash
+    curl -X POST https://lululala.stei.fun/api/auth/login \\
+      -H "Content-Type: application/json" \\
+      -d '{"email": "demo@lululala.id", "password": "Demo1234!"}'
+    ```
+    """
     clean_email = body.email.strip().lower()
     with get_db() as conn:
         row = conn.execute(
@@ -167,8 +204,21 @@ def login(body: LoginReq):
     }
 
 
-@router.get("/auth/me", summary="Profil pengguna yang sedang login")
+@router.get(
+    "/auth/me",
+    summary="Profil pengguna yang sedang login",
+    responses={**sukses(ProfileOut), **galat({**GALAT_JWT, 404: "Pengguna tidak ditemukan"})},
+)
 def get_me(user: dict = Depends(get_current_user)):
+    """
+    Profil pemilik token. Untuk profil beserta statistik aktivitas, pakai `GET /me`.
+
+    **Autentikasi:** `Authorization: Bearer <JWT>`.
+
+    ```bash
+    curl -H "Authorization: Bearer <JWT>" https://lululala.stei.fun/api/auth/me
+    ```
+    """
     with get_db() as conn:
         row = conn.execute(
             "SELECT id, name, email, created_at FROM users WHERE id = ?",
