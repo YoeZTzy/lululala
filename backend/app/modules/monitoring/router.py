@@ -847,7 +847,7 @@ def city_summary(_: Optional[str] = Depends(optional_api_key)):
     summary="Ringkasan kondisi jalan berdasarkan kota (Lampiran C)",
     responses={
         **sukses(SummaryOut),
-        **galat({**GALAT_KEY_MITRA, 404: "Saat ini cakupan LintasSiaga (Lululala) Rilis 1 terbatas pada Kota Bandung"}),
+        **galat({**GALAT_KEY_MITRA, 404: "Saat ini cakupan Lululala Rilis 1 terbatas pada Kota Bandung"}),
     },
 )
 def city_summary_by_name(
@@ -867,7 +867,7 @@ def city_summary_by_name(
     if kota.strip().lower() != "bandung":
         raise HTTPException(
             status_code=404,
-            detail="Saat ini cakupan LintasSiaga (Lululala) Rilis 1 terbatas pada Kota Bandung",
+            detail="Saat ini cakupan Lululala Rilis 1 terbatas pada Kota Bandung",
         )
     return _build_bandung_summary()
 

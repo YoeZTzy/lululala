@@ -1,4 +1,4 @@
-# Lululala (LintasSiaga) — Smart City & Mobility (K01)
+# Lululala — Smart City & Mobility (K01)
 
 Proyek Gabungan **II3160 Teknologi Sistem Terintegrasi (TST) × II3140 Pengembangan Aplikasi Web & Mobile (PWAM)**, STEI ITB.
 
@@ -28,7 +28,13 @@ lululala/
 │   ├── docker-compose.yml
 │   ├── requirements.txt
 │   └── .env.example
-└── mobile/                 # React Native (Expo SDK 58) App, desain Hi-Fi Figma "LintasSiaga"
+├── integration/            # Layanan Integrasi Tugas 3 (ACL + Orchestrator, berjalan di luar STB)
+│   ├── app/
+│   ├── tests/test_integration.py
+│   ├── requirements.txt
+│   ├── .env.example
+│   └── README.txt
+└── mobile/                 # React Native (Expo SDK 58) App, desain Hi-Fi Figma "Lululala"
     ├── App.js              # memuat font Plus Jakarta Sans
     ├── app.json
     ├── PLAN_HIFI.md        # rencana & keputusan desain Hi-Fi

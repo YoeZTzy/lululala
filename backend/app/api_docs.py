@@ -11,7 +11,7 @@ BASE_URL = "https://lululala.stei.fun/api"
 TAG_MITRA = "Mitra (Kelompok Lain)"
 
 API_DESCRIPTION = f"""
-**LintasSiaga** adalah microservice Kelompok Lululala (K01) untuk **pemantauan kondisi jalan** dan
+**Lululala** adalah microservice Kelompok Lululala (K01) untuk **pemantauan kondisi jalan** dan
 **penilaian risiko perjalanan rutin** komuter di **Kota Bandung**. Warga melaporkan genangan, banjir,
 macet parah, jalan rusak, atau kecelakaan. Laporan yang berdekatan digabung menjadi **titik rawan**.
 Titik rawan itu lalu dipakai untuk menilai apakah sebuah rute *Aman*, *Waspada*, atau sebaiknya *Hindari*.
@@ -73,7 +73,7 @@ Di Swagger ini, tekan tombol **Authorize**, isi key/token, lalu pakai **Try it o
 | `GET /cities/{{kota}}/summary` | Ringkasan per kota (saat ini hanya `bandung`) | `X-API-Key` opsional |
 | `GET /health` | Cek layanan hidup | tanpa autentikasi |
 
-Endpoint lain dipakai aplikasi mobile LintasSiaga dan butuh akun pengguna (JWT).
+Endpoint lain dipakai aplikasi mobile Lululala dan butuh akun pengguna (JWT).
 
 ---
 
@@ -120,7 +120,7 @@ Endpoint lain dipakai aplikasi mobile LintasSiaga dan butuh akun pengguna (JWT).
 | Bantahan warga lain | −0,25 |
 | Waktu berlalu | −0,08 per jam sejak laporan dibuat |
 
-**Titik rawan (*hazard*)** adalah gabungan laporan aktif berjenis sama dalam radius **300 m**.
+**Titik rawan (hazard)** adalah gabungan laporan aktif berjenis sama dalam radius **300 m**.
 Skornya = skor laporan anggota tertinggi + bonus 0,10 per laporan tambahan (maksimal +0,20, hanya bila skor tertinggi ≥ 0,35).
 
 | Status | Skor | Keterangan |
