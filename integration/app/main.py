@@ -1,4 +1,4 @@
-"""Entrypoint FastAPI Layanan Integrasi Lululala (Tugas 3 II3160 TST)."""
+"""Entrypoint FastAPI Layanan Integrasi LintasSiaga (Tugas 3 II3160 TST)."""
 from __future__ import annotations
 
 from contextlib import asynccontextmanager
@@ -18,14 +18,14 @@ from app.routers.integration import router as integration_router
 from app.services.orchestrator import IntegrationOrchestrator
 
 API_DESCRIPTION = """
-**Layanan Integrasi Lululala (Tugas 3 — II3160 TST, Kelompok K01)** berperan sebagai
+**Layanan Integrasi LintasSiaga (Tugas 3 — II3160 TST, Kelompok Lululala K01)** berperan sebagai
 **Anti-Corruption Layer (ACL) + Orchestrator** yang berjalan **di luar STB Armbian** untuk
 menggabungkan:
 
-1. **Core Microservice Lululala (K01)** — risiko rute, titik rawan jalan, ringkasan cuaca & mobilitas Bandung.
+1. **Core Microservice LintasSiaga (Kelompok Lululala K01)** — risiko rute, titik rawan jalan, ringkasan cuaca & mobilitas Bandung.
 2. **Mitra 1: SetaraSehat (Tema Health)** — direktori faskes, kesiapan real-time (`X-API-Key`), dan artikel medis.
 3. **Mitra 2: JejakNusantara (Tema Tourism)** — katalog destinasi wisata, koordinat (*lazy-loaded* + cache), dan cerita budaya.
-4. **API Publik Open-Meteo** — sinkronisasi curah hujan terkini Bandung ke Core Lululala.
+4. **API Publik Open-Meteo** — sinkronisasi curah hujan terkini Bandung ke Core LintasSiaga.
 
 Setiap endpoint menerapkan **timeout per request eksternal**, **in-memory TTL cache**, dan
 **graceful fallback** (`source_status: "live" | "cached" | "fallback"`) sehingga tidak crash (`500`)
@@ -67,7 +67,7 @@ def create_app(
                 await client.aclose()
 
     app = FastAPI(
-        title="Lululala Integration Service API (ACL + Orchestrator)",
+        title="LintasSiaga Integration Service API (ACL + Orchestrator)",
         version="1.0.0",
         description=API_DESCRIPTION,
         docs_url="/integration/docs",
