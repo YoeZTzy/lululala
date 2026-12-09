@@ -1,6 +1,6 @@
 ================================================================================
-LAYANAN INTEGRASI LULULALA — TUGAS 3 (II3160 TST)
-Kelompok Lululala (K01) — Smart City & Mobility (Kota Bandung)
+LAYANAN INTEGRASI LINTASSIAGA — TUGAS 3 (II3160 TST)
+Aplikasi LintasSiaga · Kelompok Lululala (K01) — Smart City & Mobility (Kota Bandung)
 Anggota:
   - 18224073 — Abdullah Ahmad Yusuf (Backend, STB, Layanan Integrasi)
   - 18224095 — Sirojul Firdaus (Frontend / Aplikasi Mobile Expo)
@@ -8,28 +8,28 @@ Anggota:
 
 1. ARSITEKTUR LAYANAN GABUNGAN
 --------------------------------------------------------------------------------
-Sesuai batasan sumber daya STB Armbian (RAM 2 GB), Core Microservice Lululala
+Sesuai batasan sumber daya STB Armbian (RAM 2 GB), Core Microservice LintasSiaga
 (folder `backend/`) hanya menjalankan domain inti (IAM, Monitoring, Risk) di STB.
 
 Layanan Integrasi di folder `integration/` ini berjalan TERPISAH di luar STB
 (misalnya di laptop/VM/server terpisah pada port 8001) dengan pola:
   - Anti-Corruption Layer (ACL): menerjemahkan skema JSON tiap mitra ke model
-    internal Lululala yang seragam dan mudah dikonsumsi aplikasi mobile.
+    internal LintasSiaga yang seragam dan mudah dikonsumsi aplikasi mobile.
   - Orchestrator: menggabungkan data lintas layanan dalam satu panggilan API.
 
 Diagram Alur:
-  [Aplikasi Mobile Expo / Klien]
+  [Aplikasi Mobile Expo LintasSiaga / Klien]
               |
               v
   [Layanan Integrasi — FastAPI :8001]  (di luar STB)
      |          |               |                |
      v          v               v                v
   Core       Mitra 1         Mitra 2          API Publik
-  Lululala   SetaraSehat     JejakNusantara   Open-Meteo
+  LintasSiaga SetaraSehat    JejakNusantara   Open-Meteo
   (STB K01)  (Health K01)    (Tourism K01)    (Cuaca Bandung)
 
 Sumber API yang Diintegrasikan:
-  1. Core Lululala (K01)       : https://lululala.stei.fun/api
+  1. Core LintasSiaga (K01)    : https://lululala.stei.fun/api
      - GET  /health, /summary, /hazards
      - GET  /route-risk (X-API-Key)
      - POST /internal/weather (X-Internal-Key)
@@ -39,7 +39,7 @@ Sumber API yang Diintegrasikan:
   3. Mitra 2 — JejakNusantara  : https://ozanfikrilagi.stei.fun/api
      - GET  /health, /destinations, /destinations/{id}, /cultural-stories/{id} (Publik)
   4. API Publik Open-Meteo     : https://api.open-meteo.com/v1/forecast
-     - Curah hujan terkini Kota Bandung -> diteruskan ke Core Lululala.
+     - Curah hujan terkini Kota Bandung -> diteruskan ke Core LintasSiaga.
 
 
 2. KONFIGURASI (.env)
@@ -102,7 +102,7 @@ Dokumentasi interaktif (Swagger UI) tersedia di:
 --------------------------------------------------------------------------------
   GET  /integration/health
        Cek status layanan integrasi & konektivitas paralel ke 3 upstream
-       (Lululala, SetaraSehat + partner-check, JejakNusantara).
+       (LintasSiaga, SetaraSehat + partner-check, JejakNusantara).
 
   GET  /integration/faskes
        Daftar faskes dari SetaraSehat dengan skema seragam (selaras getFaskes()).
@@ -111,12 +111,12 @@ Dokumentasi interaktif (Swagger UI) tersedia di:
          bbox           : min_lon,min_lat,max_lon,max_lat
          type           : puskesmas | klinik | rsud | apotek
          district       : nama kecamatan (mis. Pangalengan)
-         include_risk   : true/false (nilai risiko rute Lululala ke faskes terdekat)
+         include_risk   : true/false (nilai risiko rute LintasSiaga ke faskes terdekat)
          risk_limit     : 1..5 (default 3)
 
   GET  /integration/faskes/{facility_id}
        Detail faskes + kesiapan real-time (/readiness via X-API-Key) + opsi
-       risiko rute Lululala (from_lat, from_lon) + artikel medis SetaraSehat (topic).
+       risiko rute LintasSiaga (from_lat, from_lon) + artikel medis SetaraSehat (topic).
 
   GET  /integration/destinasi
        Daftar destinasi wisata JejakNusantara (selaras getDestinasi()).
@@ -126,7 +126,7 @@ Dokumentasi interaktif (Swagger UI) tersedia di:
 
   GET  /integration/destinasi/{destination_id}
        Lazy-load detail & koordinat destinasi dari JejakNusantara (di-cache 30 mnt)
-       + penilaian risiko rute Lululala (jika from_lat & from_lon diisi)
+       + penilaian risiko rute LintasSiaga (jika from_lat & from_lon diisi)
        + titik rawan aktif di sekitar destinasi (/hazards)
        + opsional cerita budaya pertama (include_story=true).
 
@@ -139,7 +139,7 @@ Dokumentasi interaktif (Swagger UI) tersedia di:
 
   POST /integration/sync/weather
        Sinkronisasi on-demand curah hujan Bandung dari Open-Meteo ke
-       POST /api/internal/weather di Core Lululala memakai X-Internal-Key.
+       POST /api/internal/weather di Core LintasSiaga memakai X-Internal-Key.
 
 
 5. CONTOH CURL
@@ -162,7 +162,7 @@ curl "http://127.0.0.1:8001/integration/destinasi/<DESTINATION_ID>?from_lat=-6.9
 # 6) Ringkasan gabungan lintas 3 domain
 curl http://127.0.0.1:8001/integration/ringkasan-kota
 
-# 7) Sinkronisasi cuaca Open-Meteo -> Core Lululala
+# 7) Sinkronisasi cuaca Open-Meteo -> Core LintasSiaga
 curl -X POST http://127.0.0.1:8001/integration/sync/weather
 
 

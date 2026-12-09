@@ -1,4 +1,4 @@
-# Lululala — Smart City & Mobility (K01)
+# LintasSiaga — Smart City & Mobility (Kelompok Lululala · K01)
 
 Proyek Gabungan **II3160 Teknologi Sistem Terintegrasi (TST) × II3140 Pengembangan Aplikasi Web & Mobile (PWAM)**, STEI ITB.
 
@@ -38,14 +38,14 @@ lululala/
 │   └── .env.example
 ├── integration/            # Layanan Integrasi Tugas 3 (ACL + Orchestrator, berjalan di luar STB)
 │   ├── app/
-│   │   ├── clients/        # ACL client per sumber (Lululala, SetaraSehat, JejakNusantara, Open-Meteo)
+│   │   ├── clients/        # ACL client per sumber (LintasSiaga, SetaraSehat, JejakNusantara, Open-Meteo)
 │   │   ├── services/       # Orchestrator gabungan + fallback/cache TTL
 │   │   └── routers/        # Endpoint /integration/*
 │   ├── tests/test_integration.py
 │   ├── requirements.txt
 │   ├── .env.example
 │   └── README.txt          # Dokumentasi arsitektur, konfigurasi, curl, dan mekanisme fallback
-└── mobile/                 # React Native (Expo SDK 58) App, desain Hi-Fi Figma "Lululala"
+└── mobile/                 # React Native (Expo SDK 58) App "LintasSiaga", desain Hi-Fi Figma
     ├── App.js              # memuat font Plus Jakarta Sans
     ├── app.json
     ├── PLAN_HIFI.md        # rencana & keputusan desain Hi-Fi
@@ -67,11 +67,11 @@ lululala/
 
 ## Kontrak API & Autentikasi (Core Microservice)
 
-Core Microservice Lululala berjalan di STB Armbian (RAM 2 GB) di balik **Nginx Reverse Proxy** + **Cloudflare Tunnel** (`https://lululala.stei.fun/api`).
+Core Microservice LintasSiaga (Kelompok Lululala) berjalan di STB Armbian (RAM 2 GB) di balik **Nginx Reverse Proxy** + **Cloudflare Tunnel** (`https://lululala.stei.fun/api`).
 
 ### Mekanisme Autentikasi
 - **Publik:** `GET /api/health` (cek ketersediaan layanan).
-- **Mitra (`X-API-Key`):** Setiap kelompok mitra mendapat satu kunci unik dari PIC Lululala (`Abdullah Ahmad Yusuf / 18224073`). Kunci tidak dicantumkan di repositori publik.
+- **Mitra (`X-API-Key`):** Setiap kelompok mitra mendapat satu kunci unik dari PIC Kelompok Lululala (`Abdullah Ahmad Yusuf / 18224073`). Kunci tidak dicantumkan di repositori publik.
 - **Warga (`Authorization: Bearer <JWT>`):** Diperoleh dari `POST /api/auth/login` atau `POST /api/auth/register` untuk fitur aplikasi mobile (rute rutin & pelaporan titik rawan).
 - **Internal (`X-Internal-Key`):** Khusus ingest cuaca/laporan resmi (`POST /api/internal/weather`, `POST /api/internal/official-reports`).
 
@@ -114,7 +114,7 @@ curl https://lululala.stei.fun/api/summary
 
 ## Layanan Integrasi Tugas 3 (`integration/`)
 
-Sesuai batasan arsitektur STB Armbian (RAM 2 GB), layanan integrasi dibangun **terpisah di luar STB** pada folder `integration/` menggunakan **FastAPI** dengan pola **Anti-Corruption Layer (ACL) + Orchestrator**. Layanan ini menggabungkan Core Lululala dengan dua kelompok mitra SET A (**SetaraSehat** & **JejakNusantara**) serta API publik **Open-Meteo**.
+Sesuai batasan arsitektur STB Armbian (RAM 2 GB), layanan integrasi dibangun **terpisah di luar STB** pada folder `integration/` menggunakan **FastAPI** dengan pola **Anti-Corruption Layer (ACL) + Orchestrator**. Layanan ini menggabungkan Core LintasSiaga dengan dua kelompok mitra SET A (**SetaraSehat** & **JejakNusantara**) serta API publik **Open-Meteo**.
 
 Detail lengkap arsitektur, daftar endpoint, contoh `curl`, dan skema *fallback* tersedia di [`integration/README.txt`](integration/README.txt).
 
@@ -122,14 +122,14 @@ Detail lengkap arsitektur, daftar endpoint, contoh `curl`, dan skema *fallback* 
 
 | Method & Endpoint | Fungsi |
 |---|---|
-| `GET /integration/health` | Cek konektivitas paralel ke Core Lululala, SetaraSehat (`+ partner-check`), dan JejakNusantara |
-| `GET /integration/faskes` | Daftar faskes SetaraSehat (urut jarak dari `lat,lon`, opsional risiko rute Lululala `include_risk=true`) |
-| `GET /integration/faskes/{facility_id}` | Detail kesiapan faskes (`/readiness` via `X-API-Key`), risiko rute Lululala, dan artikel medis |
+| `GET /integration/health` | Cek konektivitas paralel ke Core LintasSiaga, SetaraSehat (`+ partner-check`), dan JejakNusantara |
+| `GET /integration/faskes` | Daftar faskes SetaraSehat (urut jarak dari `lat,lon`, opsional risiko rute LintasSiaga `include_risk=true`) |
+| `GET /integration/faskes/{facility_id}` | Detail kesiapan faskes (`/readiness` via `X-API-Key`), risiko rute LintasSiaga, dan artikel medis |
 | `GET /integration/destinasi` | Daftar destinasi JejakNusantara (**anti N+1**, hanya 1 panggilan list) |
 | `GET /integration/destinasi/{destination_id}` | Lazy-load detail & koordinat destinasi (cache 30 mnt) + risiko rute + hazard sekitar + cerita budaya |
 | `GET /integration/cerita/{story_id}` | Narasi cerita budaya JejakNusantara (cache 30 mnt) |
 | `GET /integration/ringkasan-kota` | Ringkasan gabungan lintas 3 domain (mobilitas, kesehatan, wisata) |
-| `POST /integration/sync/weather` | Sinkronisasi on-demand curah hujan Bandung dari Open-Meteo ke Core Lululala (`X-Internal-Key`) |
+| `POST /integration/sync/weather` | Sinkronisasi on-demand curah hujan Bandung dari Open-Meteo ke Core LintasSiaga (`X-Internal-Key`) |
 
 ### Mekanisme Resilience
 - **Timeout per request eksternal:** `HTTP_TIMEOUT_SECONDS=12.0` detik (diakomodasi untuk latensi STB mitra ~10 detik).
@@ -159,21 +159,21 @@ cloudflared tunnel run --token <CLOUDFLARE_TUNNEL_TOKEN>
 
 Integrasi lintas kelompok **SET A (Kelas K01)** dilakukan secara dua arah dengan dua kelompok mitra: **SetaraSehat** (tema *Health*) dan **JejakNusantara** (tema *Tourism*).
 
-### 1. Lululala (`k01-Lululala`) ↔ SetaraSehat (`k01-jinpachi`, Tema Health)
+### 1. LintasSiaga (Kelompok `k01-Lululala`) ↔ SetaraSehat (`k01-jinpachi`, Tema Health)
 
-| Aspek | Lululala mengonsumsi SetaraSehat | SetaraSehat mengonsumsi Lululala |
+| Aspek | LintasSiaga (`lululala`) mengonsumsi SetaraSehat | SetaraSehat mengonsumsi LintasSiaga (`lululala`) |
 |---|---|---|
 | **Base URL** | `https://jinpachi.stei.fun/api` | `https://lululala.stei.fun/api` |
 | **Endpoint yang Dipakai** | `GET /api/health`, `GET /api/auth/partner-check`, `GET /api/facilities`, `GET /api/facilities/{facility_id}/readiness`, `GET /api/articles` | `GET /api/health`, `GET /api/route-risk?from=lat,lon&to=lat,lon`, `POST /api/route-risk`, `GET /api/hazards?bbox=...`, `GET /api/summary` |
-| **Autentikasi** | Publik (`/health`, `/facilities`, `/articles`); wajib header `X-API-Key` khusus Lululala untuk `/auth/partner-check` & `/facilities/{id}/readiness` | Publik (`/health`, `/summary`, `/hazards`); wajib header `X-API-Key` khusus SetaraSehat untuk `/route-risk` |
+| **Autentikasi** | Publik (`/health`, `/facilities`, `/articles`); wajib header `X-API-Key` khusus Kelompok Lululala untuk `/auth/partner-check` & `/facilities/{id}/readiness` | Publik (`/health`, `/summary`, `/hazards`); wajib header `X-API-Key` khusus SetaraSehat untuk `/route-risk` |
 | **Format Data & Koordinat** | JSON; `bbox=min_lon,min_lat,max_lon,max_lat`; respons faskes memuat `latitude`, `longitude`, `readiness_score`, `readiness_status` | JSON; `from`/`to` memakai `lat,lon`; `bbox` memakai `min_lon,min_lat,max_lon,max_lat` |
 | **Batas Pemanggilan & Resilience** | Timeout 12 detik, in-memory cache 5 menit (`CACHE_TTL_SECONDS=300`), fallback ke data dasar `/facilities` atau cache bila `/readiness` gagal/timeout | Nginx rate limit `10 req/s` (`burst=20 nodelay`, HTTP `503` jika melebihi batas) |
-| **Tujuan Integrasi** | Menampilkan faskes terdekat, status kesiapan real-time, artikel medis relevan, serta evaluasi risiko rute menuju faskes di aplikasi Lululala | Memberikan informasi risiko rute dan titik rawan mobilitas menuju fasilitas kesehatan bagi pengguna SetaraSehat |
+| **Tujuan Integrasi** | Menampilkan faskes terdekat, status kesiapan real-time, artikel medis relevan, serta evaluasi risiko rute menuju faskes di aplikasi LintasSiaga | Memberikan informasi risiko rute dan titik rawan mobilitas menuju fasilitas kesehatan bagi pengguna SetaraSehat |
 | **PIC / Kontak** | Abhinaya Rajendra Fargaz & Muchammad Rafif Azis Syahlevi (`k01-jinpachi`) | Abdullah Ahmad Yusuf (`18224073`) & Sirojul Firdaus (`18224095`) (`k01-Lululala`) |
 
-### 2. Lululala (`k01-Lululala`) ↔ JejakNusantara (`k01-OzanFikriLagi`, Tema Tourism)
+### 2. LintasSiaga (Kelompok `k01-Lululala`) ↔ JejakNusantara (`k01-OzanFikriLagi`, Tema Tourism)
 
-| Aspek | Lululala mengonsumsi JejakNusantara | JejakNusantara mengonsumsi Lululala |
+| Aspek | LintasSiaga (`lululala`) mengonsumsi JejakNusantara | JejakNusantara mengonsumsi LintasSiaga (`lululala`) |
 |---|---|---|
 | **Base URL** | `https://ozanfikrilagi.stei.fun/api` | `https://lululala.stei.fun/api` |
 | **Endpoint yang Dipakai** | `GET /api/health`, `GET /api/destinations`, `GET /api/destinations/{destination_id}`, `GET /api/cultural-stories/{story_id}` | `GET /api/health`, `GET /api/route-risk?from=lat,lon&to=lat,lon`, `POST /api/route-risk`, `GET /api/hazards?bbox=...`, `GET /api/summary` |

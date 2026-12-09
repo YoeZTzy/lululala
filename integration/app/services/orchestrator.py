@@ -84,7 +84,7 @@ def haversine_km(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
 
 
 def _map_faskes(raw: Dict[str, Any]) -> Dict[str, Any]:
-    """ACL mapper: HealthFacilityResponse (SetaraSehat) -> skema FaskesItem Lululala."""
+    """ACL mapper: HealthFacilityResponse (SetaraSehat) -> skema FaskesItem LintasSiaga."""
     return {
         "id": str(raw.get("id", "")),
         "nama": str(raw.get("name", "Fasilitas Kesehatan")),
@@ -103,7 +103,7 @@ def _map_faskes(raw: Dict[str, Any]) -> Dict[str, Any]:
 
 
 def _map_destinasi_summary(raw: Dict[str, Any]) -> Dict[str, Any]:
-    """ACL mapper: DestinationSummary (JejakNusantara) -> skema DestinasiItem Lululala."""
+    """ACL mapper: DestinationSummary (JejakNusantara) -> skema DestinasiItem LintasSiaga."""
     return {
         "id": str(raw.get("id", "")),
         "nama": str(raw.get("name", "Destinasi Wisata")),
@@ -118,7 +118,7 @@ def _map_destinasi_summary(raw: Dict[str, Any]) -> Dict[str, Any]:
 
 
 def _map_destinasi_detail(raw: Dict[str, Any]) -> Dict[str, Any]:
-    """ACL mapper: DestinationDetail (JejakNusantara) -> skema DestinasiDetailItem Lululala."""
+    """ACL mapper: DestinationDetail (JejakNusantara) -> skema DestinasiDetailItem LintasSiaga."""
     stories = [
         {
             "id": str(s.get("id", "")),
@@ -182,7 +182,7 @@ class IntegrationOrchestrator:
                     "http_status": status_code,
                     "latency_ms": latency_ms,
                     "partner_auth": "configured" if self.settings.lululala_api_key else "not_configured",
-                    "detail": "Core microservice Lululala aktif.",
+                    "detail": "Core microservice LintasSiaga aktif.",
                 }
             except UpstreamError as exc:
                 return {
@@ -271,7 +271,7 @@ class IntegrationOrchestrator:
         }
 
     # ------------------------------------------------------------------
-    # Helper aman ke Lululala Core (route-risk & nearby hazards)
+    # Helper aman ke LintasSiaga Core (route-risk & nearby hazards)
     # ------------------------------------------------------------------
     async def _route_risk_safe(
         self, from_lat: float, from_lon: float, to_lat: float, to_lon: float
@@ -289,7 +289,7 @@ class IntegrationOrchestrator:
                 "matching_mode": data.get("matching_mode"),
                 "causes_count": len(causes),
                 "causes": causes,
-                "message": f"Risiko rute dinilai langsung dari Lululala ({data.get('risk_level')}).",
+                "message": f"Risiko rute dinilai langsung dari LintasSiaga ({data.get('risk_level')}).",
             }
         except UpstreamError as exc:
             stale = self.cache.get(cache_key, allow_stale=True)
@@ -304,7 +304,7 @@ class IntegrationOrchestrator:
                     "matching_mode": data.get("matching_mode"),
                     "causes_count": len(causes),
                     "causes": causes,
-                    "message": "Lululala sedang tidak merespons; menampilkan penilaian risiko rute dari cache terakhir.",
+                    "message": "LintasSiaga sedang tidak merespons; menampilkan penilaian risiko rute dari cache terakhir.",
                 }
             return {
                 "source_status": "fallback",
@@ -811,7 +811,7 @@ class IntegrationOrchestrator:
             }
 
     # ------------------------------------------------------------------
-    # Ringkasan gabungan 3 domain (Lululala + SetaraSehat + JejakNusantara)
+    # Ringkasan gabungan 3 domain (LintasSiaga + SetaraSehat + JejakNusantara)
     # ------------------------------------------------------------------
     async def get_ringkasan_kota(self) -> Dict[str, Any]:
         async def fetch_lululala_summary() -> Dict[str, Any]:
@@ -822,7 +822,7 @@ class IntegrationOrchestrator:
                 return {
                     "source_status": "live",
                     "cached_at": entry.cached_at,
-                    "message": "Ringkasan kondisi jalan diambil langsung dari Lululala.",
+                    "message": "Ringkasan kondisi jalan diambil langsung dari LintasSiaga.",
                     "data": data,
                 }
             except UpstreamError as exc:
@@ -831,13 +831,13 @@ class IntegrationOrchestrator:
                     return {
                         "source_status": "cached",
                         "cached_at": stale.cached_at,
-                        "message": f"Core Lululala bermasalah ({exc.message}); memakai ringkasan cache.",
+                        "message": f"Core LintasSiaga bermasalah ({exc.message}); memakai ringkasan cache.",
                         "data": stale.value,
                     }
                 return {
                     "source_status": "fallback",
                     "cached_at": None,
-                    "message": f"Ringkasan jalan Lululala sedang tidak tersedia ({exc.message}).",
+                    "message": f"Ringkasan jalan LintasSiaga sedang tidak tersedia ({exc.message}).",
                     "data": {
                         "city": "Bandung",
                         "active_hazards": 0,
@@ -884,7 +884,7 @@ class IntegrationOrchestrator:
             [s_lulu["source_status"], s_health["source_status"], s_tour["source_status"]]
         )
         msg = (
-            "Seluruh layanan (Lululala, SetaraSehat, JejakNusantara) aktif dan tersinkron."
+            "Seluruh layanan (LintasSiaga, SetaraSehat, JejakNusantara) aktif dan tersinkron."
             if overall == "live"
             else "Ringkasan gabungan tersedia; sebagian data berasal dari cache atau fallback."
         )
@@ -899,7 +899,7 @@ class IntegrationOrchestrator:
         }
 
     # ------------------------------------------------------------------
-    # API Publik Open-Meteo -> Core Lululala /internal/weather
+    # API Publik Open-Meteo -> Core LintasSiaga /internal/weather
     # ------------------------------------------------------------------
     async def sync_weather(self) -> Dict[str, Any]:
         try:
@@ -926,7 +926,7 @@ class IntegrationOrchestrator:
                 "rain_mm": ingested.get("rain_mm", rain_mm),
                 "weather_factor": ingested.get("weather_factor"),
                 "recorded_at": ingested.get("recorded_at"),
-                "message": f"Curah hujan Bandung ({rain_mm} mm) dari Open-Meteo berhasil disinkronkan ke Core Lululala.",
+                "message": f"Curah hujan Bandung ({rain_mm} mm) dari Open-Meteo berhasil disinkronkan ke Core LintasSiaga.",
             }
         except UpstreamError as exc:
             return {
@@ -937,7 +937,7 @@ class IntegrationOrchestrator:
                 "weather_factor": round(min(1.2, rain_mm / 10.0), 2),
                 "recorded_at": None,
                 "message": (
-                    f"Curah hujan Open-Meteo terbaca ({rain_mm} mm), tetapi gagal dikirim ke Core Lululala "
+                    f"Curah hujan Open-Meteo terbaca ({rain_mm} mm), tetapi gagal dikirim ke Core LintasSiaga "
                     f"({exc.message})."
                 ),
             }
