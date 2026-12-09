@@ -1,1 +1,1 @@
-"""Paket utama layanan integrasi LintasSiaga (Kelompok Lululala — ACL + Orchestrator)."""
+"""Paket utama layanan integrasi Lululala (Anti-Corruption Layer + Orchestrator)."""

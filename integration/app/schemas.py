@@ -1,4 +1,4 @@
-"""Skema respons Pydantic untuk layanan integrasi LintasSiaga."""
+"""Skema respons Pydantic untuk layanan integrasi Lululala."""
 from __future__ import annotations
 
 from typing import Any, Dict, List, Literal, Optional

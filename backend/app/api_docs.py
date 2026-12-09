@@ -11,7 +11,7 @@ BASE_URL = "https://lululala.stei.fun/api"
 TAG_MITRA = "Mitra (Kelompok Lain)"
 
 API_DESCRIPTION = f"""
-**LintasSiaga** adalah microservice Kelompok Lululala (K01) untuk **pemantauan kondisi jalan** dan
+**Lululala** adalah microservice Kelompok Lululala (K01) untuk **pemantauan kondisi jalan** dan
 **penilaian risiko perjalanan rutin** komuter di **Kota Bandung**. Warga melaporkan genangan, banjir,
 macet parah, jalan rusak, atau kecelakaan. Laporan yang berdekatan digabung menjadi **titik rawan**.
 Titik rawan itu lalu dipakai untuk menilai apakah sebuah rute *Aman*, *Waspada*, atau sebaiknya *Hindari*.
@@ -73,7 +73,7 @@ Di Swagger ini, tekan tombol **Authorize**, isi key/token, lalu pakai **Try it o
 | `GET /cities/{{kota}}/summary` | Ringkasan per kota (saat ini hanya `bandung`) | `X-API-Key` opsional |
 | `GET /health` | Cek layanan hidup | tanpa autentikasi |
 
-Endpoint lain dipakai aplikasi mobile LintasSiaga dan butuh akun pengguna (JWT).
+Endpoint lain dipakai aplikasi mobile Lululala dan butuh akun pengguna (JWT).
 
 ---
 
@@ -83,7 +83,7 @@ Endpoint lain dipakai aplikasi mobile LintasSiaga dan butuh akun pengguna (JWT).
 |---|---|---|
 | Kelompok lain (mitra) | `X-API-Key: <key>` | Diberikan oleh Kelompok Lululala |
 | Pengguna aplikasi | `Authorization: Bearer <JWT>` | `POST /auth/login` atau `POST /auth/register`; berlaku 24 jam |
-| Layanan ingest internal | `X-Internal-Key: <key>` | Hanya untuk layanan integrasi LintasSiaga, **tidak** dibagikan |
+| Layanan ingest internal | `X-Internal-Key: <key>` | Hanya untuk layanan integrasi Lululala, **tidak** dibagikan |
 
 - Pada endpoint dengan key **opsional**, permintaan tanpa key tetap dilayani, tetapi key yang **salah** ditolak `401`.
 - **Akun demo** untuk mencoba endpoint JWT: `demo@lululala.id` / `Demo1234!`.
@@ -194,7 +194,7 @@ TAGS_METADATA = [
         "name": "Pemantauan Kondisi Jalan",
         "description": (
             "Laporan warga, konfirmasi/bantahan, titik rawan, dan ringkasan kota. "
-            "Endpoint `[Internal]` hanya untuk layanan integrasi LintasSiaga."
+            "Endpoint `[Internal]` hanya untuk layanan integrasi Lululala."
         ),
     },
     {

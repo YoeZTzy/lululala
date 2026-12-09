@@ -1,4 +1,4 @@
-"""Unit & integration test layanan integrasi LintasSiaga (termasuk simulasi mitra offline/403/503/timeout)."""
+"""Unit & integration test layanan integrasi Lululala (termasuk simulasi mitra offline/403/503/timeout)."""
 from __future__ import annotations
 
 import asyncio
@@ -108,7 +108,7 @@ def build_default_handler(state: dict) -> Callable[[httpx.Request], httpx.Respon
         host = request.url.host
         state["calls"].append(f"{request.method} {host}{path}")
 
-        # --- Core LintasSiaga (Kelompok Lululala) ---
+        # --- Core Lululala ---
         if host == "lululala.test":
             if state.get("lululala_down"):
                 raise httpx.ConnectTimeout("Lululala timeout")
@@ -318,7 +318,7 @@ async def run_all_tests() -> None:
         assert (await client.get("/integration/faskes/faskes-tidak-ada")).status_code == 404
 
     await _run_with_app(make_settings(), state2, test_2)
-    print("[OK] 2. Faskes SetaraSehat + sorting jarak + risiko rute LintasSiaga + detail kesiapan & artikel")
+    print("[OK] 2. Faskes SetaraSehat + sorting jarak + risiko rute Lululala + detail kesiapan & artikel")
 
     # 3. Resilience SetaraSehat: API key kosong / 403 / timeout (cold & warm cache)
     state3 = {"calls": [], "setarasehat_403": True}
@@ -429,7 +429,7 @@ async def run_all_tests() -> None:
     await _run_with_app(make_settings(), state5, test_5)
     print("[OK] 5. Resilience JejakNusantara HTTP 503 & Ringkasan Kota tetap 200 OK")
 
-    # 6. Sync Weather Open-Meteo -> Core LintasSiaga (sukses & gagal auth/timeout)
+    # 6. Sync Weather Open-Meteo -> Core Lululala (sukses & gagal auth/timeout)
     state6 = {"calls": []}
 
     async def test_6_ok(client: httpx.AsyncClient, _app):
@@ -459,9 +459,9 @@ async def run_all_tests() -> None:
         assert r.json()["synced"] is False and r.json()["source_status"] == "fallback"
 
     await _run_with_app(make_settings(), state6c, test_6_om_down)
-    print("[OK] 6. Sync cuaca Open-Meteo -> LintasSiaga /internal/weather (sukses & fallback aman)")
+    print("[OK] 6. Sync cuaca Open-Meteo -> Lululala /internal/weather (sukses & fallback aman)")
 
-    print("\n=== SEMUA 6 SUITE PENGUJIAN LAYANAN INTEGRASI LINTASSIAGA LOLOS 100% ===")
+    print("\n=== SEMUA 6 SUITE PENGUJIAN LAYANAN INTEGRASI LULULALA LOLOS 100% ===")
 
 
 if __name__ == "__main__":

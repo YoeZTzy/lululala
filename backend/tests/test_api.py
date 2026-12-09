@@ -415,7 +415,7 @@ async def run_all_tests():
             mitra = {(p, m) for p, m, o in ops if D.TAG_MITRA in o["tags"]}
             assert {("/api/route-risk", "get"), ("/api/route-risk", "post"), ("/api/hazards", "get"), ("/api/summary", "get")} <= mitra
             print("[OK] 11. Dokumentasi Swagger: skema respons cocok dengan respons asli, deskripsi lengkap, grup Mitra")
-            print("\n=== SEMUA 11 SUITE PENGUJIAN KONTRAK API LINTASSIAGA LOLOS 100% ===")
+            print("\n=== SEMUA 11 SUITE PENGUJIAN KONTRAK API LULULALA LOLOS 100% ===")
     finally:
         shutil.rmtree(TEST_DATA_DIR, ignore_errors=True)
 

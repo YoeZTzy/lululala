@@ -1,4 +1,4 @@
-"""ACL Client untuk Core Microservice LintasSiaga (Kelompok Lululala K01)."""
+"""ACL Client untuk Core Microservice Lululala (K01)."""
 from __future__ import annotations
 
 from typing import Any, Dict, Optional

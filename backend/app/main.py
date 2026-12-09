@@ -16,7 +16,7 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(
-    title="LintasSiaga Core Microservice API",
+    title="Lululala Core Microservice API",
     version="1.0.0",
     description=API_DESCRIPTION,
     openapi_tags=TAGS_METADATA,

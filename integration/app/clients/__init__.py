@@ -1,1 +1,1 @@
-"""Klien Anti-Corruption Layer (ACL) untuk Core LintasSiaga, mitra, dan API publik."""
+"""Klien Anti-Corruption Layer (ACL) untuk Core Lululala, mitra, dan API publik."""
