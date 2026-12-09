@@ -19,12 +19,14 @@ import TombolBulat from '../components/TombolBulat';
 import { useAuth } from '../context/AuthContext';
 import useMuat from '../hooks/useMuat';
 import ApiService from '../services/ApiService';
+import { ambilModa } from '../services/modaRute';
 import { colors, radius, t, warnaRisiko } from '../theme';
 import { labelHujan } from '../utils/cuaca';
 import { regionUntuk } from '../utils/geo';
+import { MODA, parseSegments, potongJalur } from '../utils/jalur';
 import { formatJam, labelHari } from '../utils/jadwal';
 import { asalTujuan, titikGarisMini, ujungRute } from '../utils/rute';
-import { jamDari, relatif } from '../utils/waktu';
+import { jamDari, labelWaktuCuaca, relatif } from '../utils/waktu';
 
 const TINGGI_PETA = 298; // 330 di Figma dikurangi 32 status bar
 const TUMPANG = 34; // lembar detail menutupi bagian bawah peta
@@ -45,20 +47,18 @@ function deskripsi(risk, hujan) {
 }
 
 async function muatDetail(token, id) {
-  const [daftar, risk, ringkasan] = await Promise.all([
+  const [daftar, risk, ringkasan, moda] = await Promise.all([
     ApiService.getCommutes(token),
     ApiService.getCommuteRisk(token, id),
     ApiService.getSummary().catch(() => null),
+    ambilModa(id),
   ]);
   const rute = (daftar.data?.items || []).find((r) => r.id === id);
   if (!rute) throw Object.assign(new Error('Rute tidak ditemukan.'), { tidakAda: true });
-  return { rute, risk, cuaca: ringkasan?.data?.weather || null, dinilai: new Date().toISOString() };
+  return { rute, risk, moda, cuaca: ringkasan?.data?.weather || null, dinilai: new Date().toISOString() };
 }
 
-// Titik pada garis lurus asal->tujuan di fraksi f.
-function titikDi(asal, tujuan, f) {
-  return { latitude: asal.lat + (tujuan.lat - asal.lat) * f, longitude: asal.lon + (tujuan.lon - asal.lon) * f };
-}
+const keKoordinat = (p) => ({ latitude: p.lat, longitude: p.lon });
 
 export default function DetailRuteScreen({ navigation, route }) {
   const { id } = route.params;
@@ -72,20 +72,22 @@ export default function DetailRuteScreen({ navigation, route }) {
   const tingkat = risk?.risk_level || 'Aman';
   const w = warnaRisiko[tingkat];
   const hujan = labelHujan(data?.cuaca?.rain_mm);
+  const waktuCuaca = labelWaktuCuaca(data?.cuaca?.recorded_at);
 
-  let garis = [];
+  // Jalur dari segments bila ada; rute lama tetap garis lurus asal -> tujuan.
+  let jalur = [];
   let segmenRawan = null;
   if (rute) {
     const { asal, tujuan } = asalTujuan(rute);
-    const seg = rute.segments_json ? JSON.parse(rute.segments_json) : null;
-    garis = (seg && seg.length >= 2 ? seg : [asal, tujuan]).map((p) => ({ latitude: p.lat, longitude: p.lon }));
+    jalur = parseSegments(rute.segments_json) || [asal, tujuan];
     const titik = titikGarisMini(rute, risk?.causes);
     if (titik.length) {
       const a = Math.max(0, titik[0].fraksi - 0.1);
       const b = Math.min(1, titik[titik.length - 1].fraksi + 0.1);
-      segmenRawan = [titikDi(asal, tujuan, a), titikDi(asal, tujuan, b)];
+      segmenRawan = potongJalur(jalur, a, b).map(keKoordinat);
     }
   }
+  const garis = jalur.map(keKoordinat);
 
   function hapus() {
     Alert.alert('Hapus rute?', `"${rute.name}" akan dihapus dari rute rutinmu.`, [
@@ -115,11 +117,7 @@ export default function DetailRuteScreen({ navigation, route }) {
         {rute ? (
           <MapView
             style={StyleSheet.absoluteFill}
-            initialRegion={regionUntuk([
-              { lat: rute.origin_lat, lon: rute.origin_lon },
-              { lat: rute.dest_lat, lon: rute.dest_lon },
-              ...(risk?.causes || []).map((c) => ({ lat: c.lat, lon: c.lon })),
-            ])}
+            initialRegion={regionUntuk([...jalur, ...(risk?.causes || []).map((c) => ({ lat: c.lat, lon: c.lon }))])}
             mapPadding={{ top: insets.top + 40, bottom: TUMPANG, left: 16, right: 16 }}
             toolbarEnabled={false}
           >
@@ -177,7 +175,14 @@ export default function DetailRuteScreen({ navigation, route }) {
                 <View style={styles.meta}>
                   <Clock size={13} color={colors.teks.samar} strokeWidth={2} />
                   <Text style={t('medium', 12, colors.teks.sekunder)}>
-                    Berangkat {formatJam(rute.departure_time)} · {labelHari(rute.days_list)} · dinilai {jamDari(data.dinilai)}
+                    {[
+                      `Berangkat ${formatJam(rute.departure_time)}`,
+                      labelHari(rute.days_list),
+                      MODA[data.moda]?.label,
+                      `dinilai ${jamDari(data.dinilai)}`,
+                    ]
+                      .filter(Boolean)
+                      .join(' · ')}
                   </Text>
                 </View>
               </View>
@@ -209,8 +214,8 @@ export default function DetailRuteScreen({ navigation, route }) {
                   <ItemTitikRawan
                     jenis="Cuaca"
                     ikon={<CloudRain size={16} color={colors.teks.terbalik} strokeWidth={1.75} />}
-                    judul={`${hujan.label} saat ini`}
-                    keterangan={`Open-Meteo · ${jamDari(data.cuaca.recorded_at)}`}
+                    judul={waktuCuaca?.basi ? `${hujan.label} (data lama)` : `${hujan.label} saat ini`}
+                    keterangan={`Open-Meteo · ${waktuCuaca?.teks || '-'}`}
                     nilai={hujan.singkat}
                     fraksi={hujan.fraksi}
                     terakhir

@@ -30,9 +30,16 @@ export function setUnauthorizedHandler(fn) {
   onUnauthorized = fn;
 }
 
-async function request(path, { method = 'GET', body, token, headers = {} } = {}) {
+// `signal` (opsional) membatalkan permintaan dari luar, mis. peta yang sudah digeser lagi.
+// `base`/`timeout` dipakai layanan integrasi mitra (URL lain, batas waktu lebih longgar).
+async function request(
+  path,
+  { method = 'GET', body, token, headers = {}, signal, base = API_BASE_URL, timeout = REQUEST_TIMEOUT_MS } = {}
+) {
   const controller = new AbortController();
-  const timeoutId = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+  const timeoutId = setTimeout(() => controller.abort(), timeout);
+  const batal = () => controller.abort();
+  signal?.addEventListener('abort', batal);
 
   const reqHeaders = {
     Accept: 'application/json',
@@ -46,7 +53,7 @@ async function request(path, { method = 'GET', body, token, headers = {} } = {})
   }
 
   try {
-    const response = await fetch(`${API_BASE_URL}${path}`, {
+    const response = await fetch(`${base}${path}`, {
       method,
       headers: reqHeaders,
       body: body !== undefined ? JSON.stringify(body) : undefined,
@@ -67,6 +74,10 @@ async function request(path, { method = 'GET', body, token, headers = {} } = {})
       if (response.status === 401 && token && onUnauthorized) {
         onUnauthorized();
         throw new ApiError('Sesi berakhir. Silakan masuk lagi.', 401, false);
+      }
+      // Batas laju gateway Nginx membalas 503 berupa halaman HTML, bukan JSON.
+      if (response.status === 503 && !data?.detail) {
+        throw new ApiError('Terlalu banyak permintaan. Tunggu sebentar lalu coba lagi.', 503, false);
       }
       if (response.status === 422) {
         const { fields, message } = petakanGalat422(data?.detail);
@@ -91,6 +102,9 @@ async function request(path, { method = 'GET', body, token, headers = {} } = {})
     if (err instanceof ApiError) {
       throw err;
     }
+    if (signal?.aborted) {
+      throw new ApiError('Permintaan dibatalkan.', 0, false);
+    }
     if (err && err.name === 'AbortError') {
       throw new ApiError(
         'Server terlalu lama merespons. Coba lagi sebentar lagi.',
@@ -105,6 +119,7 @@ async function request(path, { method = 'GET', body, token, headers = {} } = {})
     );
   } finally {
     clearTimeout(timeoutId);
+    signal?.removeEventListener('abort', batal);
   }
 }
 
@@ -177,14 +192,8 @@ const ApiService = {
   },
 
   // GET /api/me = profil + stats {reports, votes, commutes}.
-  // shortcut: server yang belum diperbarui tidak punya /me (404) -> profil dari /auth/me tanpa stats; hapus setelah deploy.
-  async getMe(token) {
-    try {
-      return await request('/me', { token });
-    } catch (err) {
-      if (err.status !== 404) throw err;
-      return request('/auth/me', { token });
-    }
+  getMe(token) {
+    return request('/me', { token });
   },
 
   // Monitoring
@@ -192,9 +201,9 @@ const ApiService = {
     return fetchWithCache('summary', () => request('/summary'));
   },
 
-  getHazards(bbox) {
+  getHazards(bbox, { signal } = {}) {
     const qs = bbox ? `?bbox=${encodeURIComponent(bbox)}` : '';
-    return fetchWithCache('hazards', () => request(`/hazards${qs}`));
+    return fetchWithCache('hazards', () => request(`/hazards${qs}`, { signal }));
   },
 
   getHazard(token, hazardId) {
@@ -208,9 +217,9 @@ const ApiService = {
     return { ...hasil, data: { ...hasil.data, items, total: items.length } };
   },
 
-  getReports(token, bbox) {
+  getReports(token, bbox, { signal } = {}) {
     const qs = bbox ? `?bbox=${encodeURIComponent(bbox)}` : '';
-    return fetchWithCache('reports', () => request(`/reports${qs}`, { token }));
+    return fetchWithCache('reports', () => request(`/reports${qs}`, { token, signal }));
   },
 
   createReport(token, payload) {
@@ -260,58 +269,66 @@ const ApiService = {
 };
 
 // ---------------------------------------------------------------------------
-// API kelompok lain (Health & Tourism). URL & key dari env Expo:
-//   EXPO_PUBLIC_HEALTH_API_URL, EXPO_PUBLIC_HEALTH_API_KEY
-//   EXPO_PUBLIC_TOURISM_API_URL, EXPO_PUBLIC_TOURISM_API_KEY
-// Bila URL kosong, fungsi mengembalikan data contoh (mock) agar UI tetap bisa dikembangkan.
+// Layanan integrasi Lululala (SetaraSehat + JejakNusantara). Key mitra disimpan di server
+// integrasi, bukan di aplikasi. URL bisa dioverride lewat EXPO_PUBLIC_INTEGRATION_URL (berakhiran /integration).
+// Tiap respons membawa source_status ("live" | "cached" | "fallback") dan message.
 // ---------------------------------------------------------------------------
-const HEALTH_API_URL = process.env.EXPO_PUBLIC_HEALTH_API_URL || '';
-const HEALTH_API_KEY = process.env.EXPO_PUBLIC_HEALTH_API_KEY || '';
-const TOURISM_API_URL = process.env.EXPO_PUBLIC_TOURISM_API_URL || '';
-const TOURISM_API_KEY = process.env.EXPO_PUBLIC_TOURISM_API_KEY || '';
+export const INTEGRATION_URL = (
+  process.env.EXPO_PUBLIC_INTEGRATION_URL || 'https://lululala-int.stei.fun/integration'
+).replace(/\/+$/, '');
+// SetaraSehat bisa ~10 dtk di permintaan pertama; layanan integrasi menunggu mitra s.d. 12 dtk.
+const INTEGRATION_TIMEOUT_MS = 25000;
 
-const MOCK_FASKES = [
-  { id: 'mock-1', nama: 'RS Contoh Bandung', jenis: 'rumah_sakit', lat: -6.8949, lon: 107.6105 },
-  { id: 'mock-2', nama: 'Puskesmas Contoh', jenis: 'puskesmas', lat: -6.9175, lon: 107.6191 },
-];
+function qsDari(params) {
+  const isi = Object.entries(params)
+    .filter(([, v]) => v != null && v !== '')
+    .map(([k, v]) => `${k}=${encodeURIComponent(v)}`);
+  return isi.length ? `?${isi.join('&')}` : '';
+}
 
-const MOCK_DESTINASI = [
-  { id: 'mock-1', nama: 'Destinasi Contoh A', kategori: 'taman', lat: -6.9025, lon: 107.6187 },
-  { id: 'mock-2', nama: 'Destinasi Contoh B', kategori: 'museum', lat: -6.9218, lon: 107.6071 },
-];
-
-async function requestMitra(baseUrl, apiKey, path) {
-  const controller = new AbortController();
-  const timeoutId = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+async function requestIntegrasi(path) {
   try {
-    const res = await fetch(`${baseUrl}${path}`, {
-      headers: { Accept: 'application/json', ...(apiKey ? { 'X-API-Key': apiKey } : {}) },
-      signal: controller.signal,
-    });
-    if (!res.ok) throw new ApiError(`Layanan mitra gagal (HTTP ${res.status}).`, res.status, false);
-    return await res.json();
+    return await request(path, { base: INTEGRATION_URL, timeout: INTEGRATION_TIMEOUT_MS });
   } catch (err) {
-    if (err instanceof ApiError) throw err;
-    throw new ApiError('Layanan mitra tidak bisa dihubungi.', 0, true);
-  } finally {
-    clearTimeout(timeoutId);
+    if (err.isNetworkError) {
+      throw new ApiError('Layanan mitra tidak bisa dihubungi atau terlalu lama merespons. Coba lagi.', 0, true);
+    }
+    throw err;
   }
 }
 
-// Fasilitas kesehatan dari kelompok Health.
-// TODO: sesuaikan path & bentuk respons dengan dokumentasi API kelompok Health setelah tersedia.
-export function getFaskes({ lat, lon } = {}) {
-  if (!HEALTH_API_URL) return Promise.resolve({ items: MOCK_FASKES, mock: true });
-  const qs = lat != null && lon != null ? `?lat=${lat}&lon=${lon}` : '';
-  return requestMitra(HEALTH_API_URL, HEALTH_API_KEY, `/faskes${qs}`);
+// Hasil sama dengan fetchWithCache: { data, fromCache, cachedAt, error }.
+function muatMitra(cacheKey, path) {
+  return fetchWithCache(`mitra_${cacheKey}`, () => requestIntegrasi(path));
 }
 
-// Destinasi wisata dari kelompok Tourism.
-// TODO: sesuaikan path & bentuk respons dengan dokumentasi API kelompok Tourism setelah tersedia.
-export function getDestinasi({ lat, lon } = {}) {
-  if (!TOURISM_API_URL) return Promise.resolve({ items: MOCK_DESTINASI, mock: true });
-  const qs = lat != null && lon != null ? `?lat=${lat}&lon=${lon}` : '';
-  return requestMitra(TOURISM_API_URL, TOURISM_API_KEY, `/destinasi${qs}`);
-}
+Object.assign(ApiService, {
+  getFaskes({ lat, lon, includeRisk = false, riskLimit } = {}) {
+    const qs = qsDari({ lat, lon, include_risk: includeRisk || null, risk_limit: includeRisk ? riskLimit : null });
+    return muatMitra(`faskes${includeRisk ? '_risiko' : ''}`, `/faskes${qs}`);
+  },
+
+  getFaskesDetail(id, { fromLat, fromLon } = {}) {
+    const qs = qsDari({ from_lat: fromLat, from_lon: fromLon });
+    return muatMitra(`faskes_${id}`, `/faskes/${encodeURIComponent(id)}${qs}`);
+  },
+
+  getDestinasi({ lat, lon } = {}) {
+    return muatMitra('destinasi', `/destinasi${qsDari({ lat, lon })}`);
+  },
+
+  getDestinasiDetail(id, { fromLat, fromLon, includeStory = true } = {}) {
+    const qs = qsDari({ from_lat: fromLat, from_lon: fromLon, include_story: includeStory || null });
+    return muatMitra(`destinasi_${id}${includeStory ? '_cerita' : ''}`, `/destinasi/${encodeURIComponent(id)}${qs}`);
+  },
+
+  getCerita(id) {
+    return muatMitra(`cerita_${id}`, `/cerita/${encodeURIComponent(id)}`);
+  },
+
+  getRingkasanKota() {
+    return muatMitra('ringkasan_kota', '/ringkasan-kota');
+  },
+});
 
 export default ApiService;

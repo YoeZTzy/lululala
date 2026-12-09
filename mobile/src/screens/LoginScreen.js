@@ -16,6 +16,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ilustrasiRute } from '../assets/svg';
 import { Input, LogoTanda, Tombol } from '../components';
 import BilahStatus from '../components/BilahStatus';
+import TiraiStatus from '../components/TiraiStatus';
 import { titikGradien } from '../components/gradien';
 import { useAuth } from '../context/AuthContext';
 import { colors, radius, t } from '../theme';
@@ -63,7 +64,7 @@ export default function LoginScreen({ navigation }) {
           <View style={[styles.atas, { paddingTop: insets.top + 32 }]}>
             <View style={styles.logo}>
               <LogoTanda size={36} />
-              <Text style={t('extrabold', 20, colors.teks.terbalik)}>LintasSiaga</Text>
+              <Text style={t('extrabold', 20, colors.teks.terbalik)}>Lululala</Text>
             </View>
             <Text style={styles.judul}>Tahu rutemu aman{'\n'}sebelum berangkat.</Text>
             <Text style={[t('medium', 13, colors.teks.terbalik), styles.sub]}>
@@ -117,6 +118,7 @@ export default function LoginScreen({ navigation }) {
           </View>
         </ScrollView>
       </KeyboardAvoidingView>
+      <TiraiStatus gradien={GRADIEN_LOGIN} tinggiGradien={height} />
     </LinearGradient>
   );
 }

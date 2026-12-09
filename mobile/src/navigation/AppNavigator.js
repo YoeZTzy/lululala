@@ -14,6 +14,8 @@ import PilihLokasiScreen from '../screens/PilihLokasiScreen';
 import DetailRuteScreen from '../screens/DetailRuteScreen';
 import PetaScreen from '../screens/PetaScreen';
 import DetailTitikRawanScreen from '../screens/DetailTitikRawanScreen';
+import DetailFaskesScreen from '../screens/DetailFaskesScreen';
+import DetailDestinasiScreen from '../screens/DetailDestinasiScreen';
 import LaporScreen from '../screens/LaporScreen';
 import ProfilScreen from '../screens/ProfilScreen';
 import LaporanTerkirimModal from '../screens/LaporanTerkirimModal';
@@ -23,11 +25,12 @@ const Auth = createNativeStackNavigator();
 const Tab = createBottomTabNavigator();
 const BerandaNav = createNativeStackNavigator();
 const PetaNav = createNativeStackNavigator();
+const LaporNav = createNativeStackNavigator();
 
 const tanpaHeader = { headerShown: false, contentStyle: { backgroundColor: colors.permukaan.latar } };
 
 // Layar detail di dalam tab: tab bar disembunyikan.
-const LAYAR_TANPA_TAB = ['TambahRute', 'PilihLokasi', 'DetailRute', 'DetailTitikRawan'];
+const LAYAR_TANPA_TAB = ['TambahRute', 'PilihLokasi', 'DetailRute', 'DetailTitikRawan', 'DetailFaskes', 'DetailDestinasi'];
 
 function opsiTab(route) {
   const nama = getFocusedRouteNameFromRoute(route);
@@ -42,6 +45,8 @@ function BerandaStack() {
       <BerandaNav.Screen name="PilihLokasi" component={PilihLokasiScreen} />
       <BerandaNav.Screen name="DetailRute" component={DetailRuteScreen} />
       <BerandaNav.Screen name="DetailTitikRawan" component={DetailTitikRawanScreen} />
+      <BerandaNav.Screen name="DetailFaskes" component={DetailFaskesScreen} />
+      <BerandaNav.Screen name="DetailDestinasi" component={DetailDestinasiScreen} />
     </BerandaNav.Navigator>
   );
 }
@@ -51,7 +56,20 @@ function PetaStack() {
     <PetaNav.Navigator screenOptions={tanpaHeader}>
       <PetaNav.Screen name="Peta" component={PetaScreen} />
       <PetaNav.Screen name="DetailTitikRawan" component={DetailTitikRawanScreen} />
+      <PetaNav.Screen name="DetailFaskes" component={DetailFaskesScreen} />
+      <PetaNav.Screen name="DetailDestinasi" component={DetailDestinasiScreen} />
     </PetaNav.Navigator>
+  );
+}
+
+// Lapor di stack sendiri agar PilihLokasi (layar penuh) bisa dibuka tanpa tab bar dan tombol back Android
+// kembali ke formulir yang masih terisi.
+function LaporStack() {
+  return (
+    <LaporNav.Navigator screenOptions={tanpaHeader}>
+      <LaporNav.Screen name="Lapor" component={LaporScreen} />
+      <LaporNav.Screen name="PilihLokasi" component={PilihLokasiScreen} />
+    </LaporNav.Navigator>
   );
 }
 
@@ -60,7 +78,7 @@ function MainTabs() {
     <Tab.Navigator tabBar={(props) => <TabBar {...props} />} screenOptions={{ headerShown: false }}>
       <Tab.Screen name="BerandaTab" component={BerandaStack} options={({ route }) => opsiTab(route)} />
       <Tab.Screen name="PetaTab" component={PetaStack} options={({ route }) => opsiTab(route)} />
-      <Tab.Screen name="LaporTab" component={LaporScreen} />
+      <Tab.Screen name="LaporTab" component={LaporStack} options={({ route }) => opsiTab(route)} />
       <Tab.Screen name="ProfilTab" component={ProfilScreen} />
     </Tab.Navigator>
   );

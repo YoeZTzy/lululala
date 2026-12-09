@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react';
-import { Alert, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { useEffect, useRef, useState } from 'react';
+import { Alert, Animated, Pressable, RefreshControl, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { SvgXml } from 'react-native-svg';
 import { Bell, ChevronRight, Lock, LogOut, Megaphone, Route, Sparkles } from 'lucide-react-native';
@@ -7,6 +7,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { profilTekstur } from '../assets/svg';
 import { GalatBagian, IkonJenis, ItemTitikRawan, JENIS, KeadaanKosong, Sakelar, Skeleton } from '../components';
 import BilahStatus from '../components/BilahStatus';
+import TiraiStatus from '../components/TiraiStatus';
 import { titikGradien } from '../components/gradien';
 import { useAuth } from '../context/AuthContext';
 import useMuat from '../hooks/useMuat';
@@ -55,6 +56,7 @@ export default function ProfilScreen({ navigation }) {
   }, [me, user, perbaruiUser]);
 
   const tinggiHeader = insets.top + TINGGI_HEADER;
+  const scrollY = useRef(new Animated.Value(0)).current;
   const g = titikGradien(GRADIEN_PROFIL.sudut, width, tinggiHeader);
   const nama = me?.name || user?.name || '';
   const email = me?.email || user?.email || '';
@@ -86,8 +88,10 @@ export default function ProfilScreen({ navigation }) {
   return (
     <View style={styles.layar}>
       <BilahStatus gaya="light" />
-      <ScrollView
+      <Animated.ScrollView
         contentContainerStyle={{ paddingBottom: 20 }}
+        onScroll={Animated.event([{ nativeEvent: { contentOffset: { y: scrollY } } }], { useNativeDriver: true })}
+        scrollEventThrottle={16}
         refreshControl={<RefreshControl refreshing={menyegarkan} onRefresh={segarkan} progressViewOffset={insets.top} />}
       >
         <LinearGradient
@@ -220,7 +224,8 @@ export default function ProfilScreen({ navigation }) {
             <Text style={t('bold', 11, colors.teks.samar)}>Segera hadir</Text>
           </View>
         </View>
-      </ScrollView>
+      </Animated.ScrollView>
+      <TiraiStatus gradien={GRADIEN_PROFIL} tinggiGradien={tinggiHeader} scrollY={scrollY} />
     </View>
   );
 }

@@ -3,7 +3,8 @@ import { ChevronRight } from 'lucide-react-native';
 import { colors, t, warnaRisiko } from '../theme';
 
 // Baris Rute: jam + hari | nama rute + status risiko | chevron.
-export default function BarisRute({ jam, hari, rute, tingkat, onPress, terakhir }) {
+// `keterangan` menggantikan "Menilai risiko…" bila tanpa tingkat; `tambahan` ditempel setelah status.
+export default function BarisRute({ jam, hari, rute, tingkat, keterangan = 'Menilai risiko…', tambahan, onPress, terakhir }) {
   const w = tingkat ? warnaRisiko[tingkat] : null;
   return (
     <Pressable onPress={onPress} style={[styles.baris, !terakhir && styles.garisBawah]} accessibilityRole="button">
@@ -21,10 +22,15 @@ export default function BarisRute({ jam, hari, rute, tingkat, onPress, terakhir 
         {w ? (
           <View style={styles.status}>
             <View style={[styles.titik, { backgroundColor: w.utama }]} />
-            <Text style={t('bold', 12, w.teks)}>{tingkat}</Text>
+            <Text style={[t('bold', 12, w.teks), { flexShrink: 1 }]} numberOfLines={1}>
+              {tingkat}
+              {tambahan ? <Text style={t('medium', 12, colors.teks.samar)}> · {tambahan}</Text> : null}
+            </Text>
           </View>
         ) : (
-          <Text style={t('medium', 12, colors.teks.samar)}>Menilai risiko…</Text>
+          <Text style={t('medium', 12, colors.teks.samar)} numberOfLines={1}>
+            {[keterangan, tambahan].filter(Boolean).join(' · ')}
+          </Text>
         )}
       </View>
       <ChevronRight size={18} color={colors.teks.samar} strokeWidth={2} />

@@ -1,21 +1,28 @@
 import { useEffect, useRef, useState } from 'react';
 import { Keyboard, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import MapView, { Marker, Polyline } from 'react-native-maps';
 import Svg, { Line } from 'react-native-svg';
 import { SvgXml } from 'react-native-svg';
-import { Bell, MapPin, Navigation, Route } from 'lucide-react-native';
+import { Bell, Bike, Car, CarTaxiFront, Footprints, Info, MapPin, Motorbike, Navigation, Route } from 'lucide-react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ruteAsal, ruteTujuan } from '../assets/svg';
-import { HeaderRingkas, Input, Sakelar, Tombol } from '../components';
+import { Chip, HeaderRingkas, Input, Sakelar, Tombol } from '../components';
 import BilahStatus from '../components/BilahStatus';
 import PesanGalat from '../components/PesanGalat';
 import { useAuth } from '../context/AuthContext';
 import ApiService from '../services/ApiService';
+import { ambilJalur } from '../services/jalurOsrm';
+import { simpanModa } from '../services/modaRute';
 import { colors, fonts, radius, t } from '../theme';
-import { JARAK_MIN_ASAL_TUJUAN_M, jarakMeter } from '../utils/geo';
+import { JARAK_MIN_ASAL_TUJUAN_M, jarakMeter, regionUntuk } from '../utils/geo';
+import { MODA, ringkasJalur } from '../utils/jalur';
 import { HARI, parseJam } from '../utils/jadwal';
 import { namaTempat, posisiSaya } from '../utils/lokasi';
 import { setPengingatRute } from '../utils/pengingat';
 import { cekNama } from '../utils/validasi';
+
+const IKON_MODA = { motor: Motorbike, mobil: Car, angkot: CarTaxiFront, sepeda: Bike, jalan: Footprints };
+const keKoordinat = (p) => ({ latitude: p.lat, longitude: p.lon });
 
 const PESAN_TERLALU_DEKAT = `Asal dan tujuan terlalu dekat (kurang dari ${JARAK_MIN_ASAL_TUJUAN_M} m). Pilih titik yang berbeda.`;
 
@@ -30,6 +37,7 @@ const FIELD_FORM = {
   dest_lat: 'rute',
   dest_lon: 'rute',
   dest_label: 'rute',
+  segments: 'rute',
 };
 
 export default function TambahRuteScreen({ navigation, route }) {
@@ -48,6 +56,8 @@ export default function TambahRuteScreen({ navigation, route }) {
   const [mencariGps, setMencariGps] = useState(false);
   const [galat, setGalat] = useState({});
   const [menyimpan, setMenyimpan] = useState(false);
+  const [moda, setModa] = useState('motor');
+  const [jalur, setJalur] = useState({ status: 'kosong' }); // memuat | ok {titik, jarakM, durasiS} | gagal
 
   // Hasil layar PilihLokasi (popTo + merge): hanya field asal/tujuan yang diganti, isian lain tetap.
   const pilihan = route.params?.pilihan;
@@ -57,6 +67,27 @@ export default function TambahRuteScreen({ navigation, route }) {
     else setTujuan(pilihan.titik);
     setGalat((g) => ({ ...g, rute: null }));
   }, [pilihan]);
+
+  // Jalur mengikuti jalan (OSRM) tiap asal/tujuan/moda berubah. Gagal tidak memblokir simpan: rute disimpan
+  // tanpa segments dan risikonya dinilai dari garis lurus seperti sebelumnya.
+  const kunciJalur =
+    asal && tujuan && jarakMeter(asal, tujuan) >= JARAK_MIN_ASAL_TUJUAN_M
+      ? `${asal.lat},${asal.lon};${tujuan.lat},${tujuan.lon};${moda}`
+      : null;
+  useEffect(() => {
+    if (!kunciJalur) {
+      setJalur({ status: 'kosong' });
+      return undefined;
+    }
+    const ac = new AbortController();
+    setJalur({ status: 'memuat' });
+    ambilJalur(asal, tujuan, moda, { signal: ac.signal })
+      .then((j) => setJalur({ status: 'ok', ...j }))
+      .catch(() => {
+        if (!ac.signal.aborted) setJalur({ status: 'gagal' });
+      });
+    return () => ac.abort();
+  }, [kunciJalur]);
 
   function bukaPemilih(jenis) {
     Keyboard.dismiss();
@@ -113,8 +144,13 @@ export default function TambahRuteScreen({ navigation, route }) {
         // Teks kode hari ("sen,sel,rab"): diterima backend baru maupun versi lama (yang hanya menerima string).
         days: HARI.filter((h) => hari.includes(h.kode)).map((h) => h.kode).join(','),
         departure_time: jamBerangkat,
+        // Jalur belum siap / gagal: tanpa segments (backend memakai koridor garis lurus).
+        segments:
+          jalur.status === 'ok'
+            ? jalur.titik.map((p) => ({ lat: Number(p.lat.toFixed(6)), lon: Number(p.lon.toFixed(6)) }))
+            : undefined,
       });
-      await setPengingatRute(rute.id, pengingat);
+      await Promise.all([setPengingatRute(rute.id, pengingat), simpanModa(rute.id, moda)]);
       navigation.replace('DetailRute', { id: rute.id });
     } catch (err) {
       if (err.status === 422 && err.fields) {
@@ -187,6 +223,59 @@ export default function TambahRuteScreen({ navigation, route }) {
             </View>
             <PesanGalat>{mencariGps ? null : galat.rute}</PesanGalat>
           </View>
+
+          <View style={[styles.bagian, { gap: 8 }]}>
+            <Text style={t('semibold', 12, colors.teks.sekunder)}>Naik apa?</Text>
+            <View style={styles.pilihanModa}>
+              {Object.entries(MODA).map(([kode, m]) => (
+                <Chip key={kode} label={m.label} Ikon={IKON_MODA[kode]} terpilih={moda === kode} onPress={() => setModa(kode)} />
+              ))}
+            </View>
+          </View>
+
+          {jalur.status !== 'kosong' ? (
+            <View style={[styles.bagian, { gap: 8 }]}>
+              {/* Pratinjau statis jalur; garis lurus selama memuat atau bila jalur tidak tersedia. */}
+              <View style={styles.pratinjau} pointerEvents="none">
+                <MapView
+                  style={StyleSheet.absoluteFill}
+                  region={regionUntuk(jalur.titik || [asal, tujuan], 1.4)}
+                  scrollEnabled={false}
+                  zoomEnabled={false}
+                  rotateEnabled={false}
+                  pitchEnabled={false}
+                  toolbarEnabled={false}
+                >
+                  <Polyline
+                    coordinates={(jalur.titik || [asal, tujuan]).map(keKoordinat)}
+                    strokeColor={jalur.status === 'ok' ? colors.brand.biru : colors.teks.samar}
+                    strokeWidth={4}
+                    lineDashPattern={jalur.status === 'ok' ? undefined : [8, 6]}
+                  />
+                  <Marker coordinate={keKoordinat(asal)} anchor={{ x: 0.5, y: 0.5 }}>
+                    <SvgXml xml={ruteAsal} width={14} height={14} />
+                  </Marker>
+                  <Marker coordinate={keKoordinat(tujuan)} anchor={{ x: 0.5, y: 0.5 }}>
+                    <SvgXml xml={ruteTujuan} width={14} height={14} />
+                  </Marker>
+                </MapView>
+              </View>
+              {jalur.status === 'ok' ? (
+                <Text style={t('bold', 13, colors.teks.utama)}>{ringkasJalur(jalur.jarakM, jalur.durasiS)}</Text>
+              ) : jalur.status === 'memuat' ? (
+                <Text style={t('medium', 12, colors.teks.samar)} accessibilityLiveRegion="polite">
+                  Mencari jalur…
+                </Text>
+              ) : (
+                <View style={styles.catatan} accessibilityLiveRegion="polite">
+                  <Info size={16} color={colors.brand.biruTua} strokeWidth={2} />
+                  <Text style={[t('medium', 12, colors.brand.biruTua), { flex: 1 }]}>
+                    Jalur tidak tersedia, risiko dinilai dari garis lurus.
+                  </Text>
+                </View>
+              )}
+            </View>
+          ) : null}
 
           <View style={[styles.bagian, { gap: 8 }]}>
             <Text style={t('semibold', 12, colors.teks.sekunder)}>Hari berangkat</Text>
@@ -282,6 +371,18 @@ const styles = StyleSheet.create({
   aksi: { width: 34, height: 34, borderRadius: 17, alignItems: 'center', justifyContent: 'center' },
   penghubung: { position: 'absolute', left: 20, top: 37 },
   pilihanHari: { flexDirection: 'row', justifyContent: 'space-between' },
+  pilihanModa: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  pratinjau: { height: 150, borderRadius: 16, overflow: 'hidden', backgroundColor: colors.garis.halus },
+  // Pola Catatan (langit50, radius 14, padding 14/12).
+  catatan: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    borderRadius: 14,
+    backgroundColor: colors.brand.langit50,
+  },
   hari: { width: 42, height: 42, borderRadius: 21, alignItems: 'center', justifyContent: 'center' },
   hariPilih: { backgroundColor: colors.brand.biruTua },
   hariTidak: { backgroundColor: colors.permukaan.kartu, borderWidth: 1.5, borderColor: colors.garis.halus },

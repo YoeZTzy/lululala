@@ -1,22 +1,37 @@
-import { Platform, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { useRef } from 'react';
+import { Animated, Platform, Pressable, RefreshControl, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { SvgXml } from 'react-native-svg';
 import MapView, { Marker } from 'react-native-maps';
-import { Bell, ChevronRight, CloudRain, Plus, Route, Sun } from 'lucide-react-native';
+import { Bell, ChevronRight, CloudRain, LocateOff, Plus, Route, Sun } from 'lucide-react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { berandaHujan, berandaTekstur, loncengTitik } from '../assets/svg';
-import { AvatarWarga, BarisRute, GalatBagian, KartuRute, KeadaanKosong, Penanda, Skeleton } from '../components';
+import {
+  AvatarWarga,
+  BannerSumber,
+  BarisRute,
+  GalatBagian,
+  KartuRute,
+  KeadaanKosong,
+  Penanda,
+  Skeleton,
+} from '../components';
 import BilahStatus from '../components/BilahStatus';
+import TiraiStatus from '../components/TiraiStatus';
 import { titikGradien } from '../components/gradien';
 import { useAuth } from '../context/AuthContext';
 import useMuat from '../hooks/useMuat';
 import ApiService from '../services/ApiService';
+import { ambilModaBanyak } from '../services/modaRute';
 import { colors, radius, t } from '../theme';
 import { labelHujan } from '../utils/cuaca';
 import { regionUntuk } from '../utils/geo';
 import { formatJam, labelHari, labelSisa } from '../utils/jadwal';
+import { muatDenganLokasi } from '../utils/lokasi';
+import { diLuarCakupan, ketRisikoKosong } from '../utils/mitra';
+import { MODA, parseSegments } from '../utils/jalur';
 import { namaRute, ringkasPenyebab, titikGarisMini, ujungRute, urutkanJadwal } from '../utils/rute';
-import { sapaan } from '../utils/waktu';
+import { labelWaktuCuaca, sapaan } from '../utils/waktu';
 
 // Header cuaca Figma: tinggi 252 (32 status bar + 220), gradien 132.75deg.
 const GRADIEN_CUACA = { sudut: 132.75, warna: ['#0C447C', '#378ADD'], lokasi: [0.0714, 0.7857] };
@@ -29,12 +44,88 @@ async function muatBeranda(token) {
     ApiService.getCommutes(token, { includeRisk: true }),
     ApiService.getAlerts(token).catch(() => null),
   ]);
+  const daftar = rute.data?.items || [];
+  const moda = await ambilModaBanyak(daftar.map((r) => r.id));
   return {
     ringkasan: ringkasan?.data || null,
-    rute: rute.data?.items || [],
+    rute: daftar.map((r) => ({ ...r, moda: moda[r.id] || null })),
     adaPeringatan: (peringatan?.data?.items || []).length > 0,
     dariCache: Boolean(rute.fromCache),
   };
+}
+
+// 1–2 faskes terdekat + risiko perjalanan ke sana. Tanpa lokasi tetap dimuat (tanpa jarak/risiko).
+function muatFaskesTerdekat() {
+  return muatDenganLokasi((saya) =>
+    ApiService.getFaskes(saya ? { lat: saya.lat, lon: saya.lon, includeRisk: true, riskLimit: 2 } : {})
+  );
+}
+
+// Kolom kiri Baris Rute: "0,9" + "km".
+function angkaKm(km) {
+  return km == null ? '–' : km.toFixed(1).replace('.', ',');
+}
+
+function KartuFaskesTerdekat({ muatan, onBuka }) {
+  const { data, memuat, galat, muatUlang } = muatan;
+  let isi;
+  if (memuat) {
+    isi = (
+      <View style={{ gap: 10, paddingVertical: 14 }}>
+        <Skeleton tinggi={16} lebar="70%" />
+        <Skeleton tinggi={16} lebar="55%" />
+      </View>
+    );
+  } else if (galat) {
+    isi = <GalatBagian pesan={galat.message} onCobaLagi={galat.isNetworkError ? muatUlang : null} />;
+  } else {
+    const items = (data.hasil.data?.items || []).slice(0, 2);
+    isi = (
+      <>
+        <BannerSumber hasil={data.hasil} style={{ marginTop: 12 }} />
+        {!data.saya ? (
+          <View style={styles.catatanLokasi}>
+            <LocateOff size={16} color={colors.brand.biruTua} strokeWidth={2} />
+            <Text style={[t('medium', 12, colors.brand.biruTua), { flex: 1, lineHeight: 17.4 }]}>
+              Aktifkan lokasi untuk melihat faskes terdekat dan risiko perjalanannya
+            </Text>
+            <Pressable onPress={muatUlang} accessibilityRole="button" hitSlop={8}>
+              <Text style={t('extrabold', 12, colors.brand.biru)}>Aktifkan</Text>
+            </Pressable>
+          </View>
+        ) : null}
+        {items.length ? (
+          items.map((f, i) => {
+            const luar = diLuarCakupan(f);
+            return (
+              <BarisRute
+                key={f.id}
+                jam={angkaKm(f.distance_km)}
+                hari="km"
+                rute={f.nama}
+                tingkat={luar ? null : f.route_risk?.risk_level}
+                keterangan={ketRisikoKosong(f)}
+                tambahan={f.readiness_status}
+                onPress={() => onBuka(f)}
+                terakhir={i === items.length - 1}
+              />
+            );
+          })
+        ) : (
+          <Text style={[t('medium', 13, colors.teks.sekunder), { paddingVertical: 16 }]}>Belum ada data faskes di sekitarmu.</Text>
+        )}
+      </>
+    );
+  }
+  return (
+    <>
+      <View style={styles.judulDaftar}>
+        <Text style={[t('extrabold', 16, colors.teks.utama), { flex: 1 }]}>Faskes terdekat</Text>
+        <Text style={t('medium', 11, colors.teks.samar)}>SetaraSehat</Text>
+      </View>
+      <View style={[styles.kartuPutih, styles.daftar]}>{isi}</View>
+    </>
+  );
 }
 
 export default function BerandaScreen({ navigation }) {
@@ -42,12 +133,22 @@ export default function BerandaScreen({ navigation }) {
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
   const { data, memuat, menyegarkan, galat, muatUlang, segarkan } = useMuat(() => muatBeranda(token));
+  const faskes = useMuat(muatFaskesTerdekat, { saatFokus: false });
 
   const tinggiHeader = insets.top + TINGGI_HEADER;
+  const scrollY = useRef(new Animated.Value(0)).current;
   const g = titikGradien(GRADIEN_CUACA.sudut, width, tinggiHeader);
   const namaDepan = (user?.name || '').split(' ')[0];
   const cuaca = labelHujan(data?.ringkasan?.weather?.rain_mm);
   const IkonCuaca = cuaca.hujan ? CloudRain : Sun;
+  const waktuCuaca = labelWaktuCuaca(data?.ringkasan?.weather?.recorded_at);
+  // Data cuaca basi (> 3 jam) tidak diklaim sebagai kondisi sekarang.
+  const teksCuaca = !data?.ringkasan
+    ? 'Bandung'
+    : waktuCuaca?.basi
+      ? `Cuaca terakhir · ${waktuCuaca.teks}`
+      : `${cuaca.label} · Bandung${waktuCuaca ? ` · diperbarui ${waktuCuaca.teks}` : ''}`;
+  const warnaCuaca = waktuCuaca?.basi ? 'rgba(255,255,255,0.7)' : colors.teks.terbalik;
 
   const terjadwal = urutkanJadwal(data?.rute || []);
   const berikut = terjadwal[0];
@@ -63,9 +164,20 @@ export default function BerandaScreen({ navigation }) {
   return (
     <View style={styles.layar}>
       <BilahStatus gaya="light" />
-      <ScrollView
+      <Animated.ScrollView
         contentContainerStyle={{ paddingBottom: 20 }}
-        refreshControl={<RefreshControl refreshing={menyegarkan} onRefresh={segarkan} progressViewOffset={insets.top} />}
+        onScroll={Animated.event([{ nativeEvent: { contentOffset: { y: scrollY } } }], { useNativeDriver: true })}
+        scrollEventThrottle={16}
+        refreshControl={
+          <RefreshControl
+            refreshing={menyegarkan}
+            onRefresh={() => {
+              segarkan();
+              faskes.segarkan();
+            }}
+            progressViewOffset={insets.top}
+          />
+        }
       >
         <LinearGradient
           colors={GRADIEN_CUACA.warna}
@@ -87,9 +199,9 @@ export default function BerandaScreen({ navigation }) {
                 {namaDepan ? `, ${namaDepan}` : ''}
               </Text>
               <View style={styles.cuaca}>
-                <IkonCuaca size={15} color={colors.teks.terbalik} strokeWidth={2} />
-                <Text style={t('semibold', 12, colors.teks.terbalik)}>
-                  {data?.ringkasan ? `${cuaca.label} · Bandung` : 'Bandung'}
+                <IkonCuaca size={15} color={warnaCuaca} strokeWidth={2} />
+                <Text style={[t('semibold', 12, warnaCuaca), { flexShrink: 1 }]} numberOfLines={1}>
+                  {teksCuaca}
                 </Text>
               </View>
             </View>
@@ -133,10 +245,17 @@ export default function BerandaScreen({ navigation }) {
             <KartuRute
               style={styles.bayanganKartu}
               jam={formatJam(berikut.rute.departure_time)}
-              hari={berikut.waktu ? `Berangkat · ${labelSisa(berikut.waktu)}` : `Berangkat · ${labelHari(berikut.rute.days_list)}`}
+              hari={[
+                'Berangkat',
+                berikut.waktu ? labelSisa(berikut.waktu) : labelHari(berikut.rute.days_list),
+                MODA[berikut.rute.moda]?.label,
+              ]
+                .filter(Boolean)
+                .join(' · ')}
               tingkat={berikut.rute.risk?.risk_level || 'Aman'}
               {...ujungRute(berikut.rute)}
               titik={titikGarisMini(berikut.rute, berikut.rute.risk?.causes)}
+              jalur={parseSegments(berikut.rute.segments_json)}
               penyebab={ringkasPenyebab(berikut.rute.risk)}
               onPress={() => keDetail(berikut.rute)}
             />
@@ -223,8 +342,11 @@ export default function BerandaScreen({ navigation }) {
               </Pressable>
             </>
           ) : null}
+
+          {!memuat ? <KartuFaskesTerdekat muatan={faskes} onBuka={(f) => navigation.navigate('DetailFaskes', { id: f.id })} /> : null}
         </View>
-      </ScrollView>
+      </Animated.ScrollView>
+      <TiraiStatus gradien={GRADIEN_CUACA} tinggiGradien={tinggiHeader} scrollY={scrollY} />
     </View>
   );
 }
@@ -271,5 +393,16 @@ const styles = StyleSheet.create({
   daftar: { marginTop: 12, paddingHorizontal: 16, paddingVertical: 2 },
   sekitar: { marginTop: 14, overflow: 'hidden' },
   petaMini: { height: 96, backgroundColor: colors.permukaan.latar },
+  // Gaya "catatan privasi" (Figma 16:556).
+  catatanLokasi: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 10,
+    marginTop: 12,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    borderRadius: 14,
+    backgroundColor: colors.brand.langit50,
+  },
   warga: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16, paddingVertical: 12 },
 });
