@@ -1,4 +1,4 @@
-"""Konfigurasi layanan integrasi Lululala dari environment / file .env."""
+"""Konfigurasi layanan integrasi LintasSiaga dari environment / file .env."""
 from __future__ import annotations
 
 import os
