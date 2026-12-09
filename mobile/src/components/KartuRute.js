@@ -1,8 +1,9 @@
 import { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { SvgXml } from 'react-native-svg';
+import Svg, { Polyline, SvgXml } from 'react-native-svg';
 import { ruteAsal, ruteTujuan } from '../assets/svg';
 import { colors, radius, t, warnaRisiko } from '../theme';
+import { kotakProyeksi, potongJalur } from '../utils/jalur';
 import { IkonJenis } from './IkonJenis';
 
 const BANTALAN_SEGMEN = 0.1; // segmen rawan melebar 10% panjang jalur di kiri-kanan titik rawan
@@ -39,8 +40,78 @@ export function GarisRuteMini({ tingkat = 'Aman', titik = [] }) {
   );
 }
 
+const TINGGI_JALUR = 64;
+
+// Bentuk jalur asli (segments) dalam kotak kartu: aturan warna sama dengan GarisRuteMini; titik rawan di koordinatnya.
+export function JalurMini({ jalur, tingkat = 'Aman', titik = [] }) {
+  const [lebar, setLebar] = useState(0);
+  const w = warnaRisiko[tingkat] || warnaRisiko.Aman;
+  const ada = titik.length > 0 && tingkat !== 'Aman';
+  let isi = null;
+  if (lebar) {
+    const proj = kotakProyeksi(jalur, lebar, TINGGI_JALUR, 11);
+    const garis = (ps) =>
+      ps
+        .map((p) => {
+          const q = proj(p);
+          return `${q.x.toFixed(1)},${q.y.toFixed(1)}`;
+        })
+        .join(' ');
+    const awal = ada ? Math.max(0, Math.min(...titik.map((x) => x.fraksi)) - BANTALAN_SEGMEN) : 0;
+    const akhir = ada ? Math.min(1, Math.max(...titik.map((x) => x.fraksi)) + BANTALAN_SEGMEN) : 0;
+    const a = proj(jalur[0]);
+    const b = proj(jalur[jalur.length - 1]);
+    isi = (
+      <>
+        <Svg width={lebar} height={TINGGI_JALUR} style={StyleSheet.absoluteFill}>
+          <Polyline
+            points={garis(jalur)}
+            fill="none"
+            stroke={tingkat === 'Aman' ? w.utama : colors.garis.halus}
+            strokeWidth={3}
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+          {ada ? (
+            <Polyline
+              points={garis(potongJalur(jalur, awal, akhir))}
+              fill="none"
+              stroke={w.utama}
+              strokeWidth={4}
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
+          ) : null}
+        </Svg>
+        <View style={[styles.ujungJalur, { left: a.x - 6, top: a.y - 6 }]}>
+          <SvgXml xml={ruteAsal} width={12} height={12} />
+        </View>
+        <View style={[styles.ujungJalur, { left: b.x - 6, top: b.y - 6 }]}>
+          <SvgXml xml={ruteTujuan} width={12} height={12} />
+        </View>
+        {ada
+          ? titik.map((x, i) => {
+              const q = proj(x);
+              return (
+                <View key={x.id ?? i} style={[styles.titik, { left: q.x - 11, top: q.y - 11, backgroundColor: w.utama }]}>
+                  <IkonJenis jenis={x.jenis} size={12} color={colors.teks.terbalik} strokeWidth={1.6} />
+                </View>
+              );
+            })
+          : null}
+      </>
+    );
+  }
+  return (
+    <View style={{ height: TINGGI_JALUR }} onLayout={(e) => setLebar(e.nativeEvent.layout.width)}>
+      {isi}
+    </View>
+  );
+}
+
 // Kartu Rute: jam besar, status risiko (titik + teks), garis rute mini, penyebab.
-export default function KartuRute({ jam, hari, tingkat = 'Aman', asal, tujuan, titik, penyebab, onPress, style }) {
+// `jalur` (opsional): titik segments; tanpa itu tetap garis lurus skematis.
+export default function KartuRute({ jam, hari, tingkat = 'Aman', asal, tujuan, titik, jalur, penyebab, onPress, style }) {
   const w = warnaRisiko[tingkat] || warnaRisiko.Aman;
   return (
     <Pressable onPress={onPress} disabled={!onPress} style={[styles.kartu, style]} accessibilityRole="button">
@@ -55,7 +126,11 @@ export default function KartuRute({ jam, hari, tingkat = 'Aman', asal, tujuan, t
         </View>
       </View>
       <View style={styles.rute}>
-        <GarisRuteMini tingkat={tingkat} titik={titik} />
+        {jalur ? (
+          <JalurMini jalur={jalur} tingkat={tingkat} titik={titik} />
+        ) : (
+          <GarisRuteMini tingkat={tingkat} titik={titik} />
+        )}
         <View style={styles.ujungRute}>
           <Text style={[t('bold', 12, colors.teks.utama), styles.ujungTeks]} numberOfLines={1}>
             {asal}
@@ -96,6 +171,7 @@ const styles = StyleSheet.create({
   },
   segmen: { position: 'absolute', top: 9, height: 4, borderRadius: radius.bar },
   ujung: { position: 'absolute', top: 5 },
+  ujungJalur: { position: 'absolute' },
   titik: {
     position: 'absolute',
     top: 0,

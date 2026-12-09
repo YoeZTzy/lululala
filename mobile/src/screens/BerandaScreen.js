@@ -22,12 +22,14 @@ import { titikGradien } from '../components/gradien';
 import { useAuth } from '../context/AuthContext';
 import useMuat from '../hooks/useMuat';
 import ApiService from '../services/ApiService';
+import { ambilModaBanyak } from '../services/modaRute';
 import { colors, radius, t } from '../theme';
 import { labelHujan } from '../utils/cuaca';
 import { regionUntuk } from '../utils/geo';
 import { formatJam, labelHari, labelSisa } from '../utils/jadwal';
 import { muatDenganLokasi } from '../utils/lokasi';
 import { diLuarCakupan, ketRisikoKosong } from '../utils/mitra';
+import { MODA, parseSegments } from '../utils/jalur';
 import { namaRute, ringkasPenyebab, titikGarisMini, ujungRute, urutkanJadwal } from '../utils/rute';
 import { labelWaktuCuaca, sapaan } from '../utils/waktu';
 
@@ -42,9 +44,11 @@ async function muatBeranda(token) {
     ApiService.getCommutes(token, { includeRisk: true }),
     ApiService.getAlerts(token).catch(() => null),
   ]);
+  const daftar = rute.data?.items || [];
+  const moda = await ambilModaBanyak(daftar.map((r) => r.id));
   return {
     ringkasan: ringkasan?.data || null,
-    rute: rute.data?.items || [],
+    rute: daftar.map((r) => ({ ...r, moda: moda[r.id] || null })),
     adaPeringatan: (peringatan?.data?.items || []).length > 0,
     dariCache: Boolean(rute.fromCache),
   };
@@ -241,10 +245,17 @@ export default function BerandaScreen({ navigation }) {
             <KartuRute
               style={styles.bayanganKartu}
               jam={formatJam(berikut.rute.departure_time)}
-              hari={berikut.waktu ? `Berangkat · ${labelSisa(berikut.waktu)}` : `Berangkat · ${labelHari(berikut.rute.days_list)}`}
+              hari={[
+                'Berangkat',
+                berikut.waktu ? labelSisa(berikut.waktu) : labelHari(berikut.rute.days_list),
+                MODA[berikut.rute.moda]?.label,
+              ]
+                .filter(Boolean)
+                .join(' · ')}
               tingkat={berikut.rute.risk?.risk_level || 'Aman'}
               {...ujungRute(berikut.rute)}
               titik={titikGarisMini(berikut.rute, berikut.rute.risk?.causes)}
+              jalur={parseSegments(berikut.rute.segments_json)}
               penyebab={ringkasPenyebab(berikut.rute.risk)}
               onPress={() => keDetail(berikut.rute)}
             />

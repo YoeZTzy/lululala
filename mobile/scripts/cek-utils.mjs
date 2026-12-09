@@ -162,4 +162,56 @@ assert.equal(labelCocokKueri('Jl. Cihampelas · Cipaganti', 'CIHAMPELAS 12'), tr
 assert.equal(labelCocokKueri('Jl. Asia Afrika · Braga', 'jl a'), false, 'kata < 3 huruf tidak dihitung');
 assert.equal(labelCocokKueri('Jl. Setiabudhi', 'setiabudhí'), true, 'tanpa beda aksen');
 
+// Jalur mengikuti jalan: parsing segments_json, penyederhanaan, fraksi & potongan.
+{
+  const j = await import('../src/utils/jalur.js');
+  assert.deepEqual(j.parseSegments('[{"lat":-6.9,"lon":107.6},{"lat":-6.89,"lon":107.61}]'), [
+    { lat: -6.9, lon: 107.6 },
+    { lat: -6.89, lon: 107.61 },
+  ]);
+  assert.equal(j.parseSegments(null), null);
+  assert.equal(j.parseSegments(''), null);
+  assert.equal(j.parseSegments('bukan json'), null, 'JSON rusak tidak melempar');
+  assert.equal(j.parseSegments('[{"lat":-6.9,"lon":107.6}]'), null, 'kurang dari 2 titik');
+  assert.equal(j.parseSegments('{"lat":1}'), null);
+  assert.equal(j.parseSegments('[{"lat":-6.9,"lon":107.6},{"lat":"x"},{"lat":-6.8,"lon":107.7}]').length, 2, 'titik rusak dibuang');
+
+  // Jalur zig-zag 1000 titik (~10 km) -> <= 150 titik, awal & akhir tetap.
+  const panjang = Array.from({ length: 1000 }, (_, i) => ({ lat: -6.95 + i * 0.0001, lon: 107.6 + (i % 20 < 10 ? i % 10 : 10 - (i % 10)) * 0.0002 }));
+  const ringkas = j.sederhanakan(panjang);
+  assert.ok(ringkas.length <= 150 && ringkas.length >= 2, `panjang ${ringkas.length}`);
+  assert.deepEqual(ringkas[0], panjang[0]);
+  assert.deepEqual(ringkas[ringkas.length - 1], panjang[999]);
+  const pendek = [{ lat: 0, lon: 0 }, { lat: 0, lon: 1 }];
+  assert.equal(j.sederhanakan(pendek), pendek, 'jalur pendek tidak diubah');
+  // Garis lurus dengan titik-titik di tengah -> cukup ujungnya.
+  const lurus = Array.from({ length: 300 }, (_, i) => ({ lat: -6.9, lon: 107.6 + i * 0.0001 }));
+  assert.equal(j.sederhanakan(lurus).length, 2);
+
+  // Jalur berbentuk L: 1 km ke timur lalu 1 km ke utara.
+  const L = [{ lat: -6.9, lon: 107.6 }, { lat: -6.9, lon: 107.60906 }, { lat: -6.89096, lon: 107.60906 }];
+  assert.ok(Math.abs(j.panjangJalur(L) - 2000) < 10);
+  assert.ok(Math.abs(j.fraksiPadaJalur({ lat: -6.9, lon: 107.60906 }, L) - 0.5) < 0.01, 'tikungan di tengah');
+  assert.ok(j.fraksiPadaJalur({ lat: -6.8908, lon: 107.6092 }, L) > 0.95, 'dekat ujung');
+  const potong = j.potongJalur(L, 0.25, 0.75);
+  assert.equal(potong.length, 3, 'awal, tikungan, akhir');
+  assert.ok(Math.abs(potong[0].lon - 107.60453) < 1e-4 && Math.abs(potong[2].lat - -6.89548) < 1e-4);
+  assert.equal(j.potongJalur(L, 0, 1).length, 3);
+
+  assert.equal(j.ringkasJalur(7432, 1080), '± 7,4 km · ± 18 mnt');
+  assert.equal(j.ringkasJalur(12600, 20), '± 13 km · ± 1 mnt');
+  assert.ok(j.urlOsrm({ lat: -6.9, lon: 107.6 }, { lat: -6.8, lon: 107.7 }, 'sepeda').includes('routed-bike/route/v1/bike/107.6,-6.9;107.7,-6.8?'));
+  assert.ok(j.urlOsrm({ lat: 0, lon: 0 }, { lat: 1, lon: 1 }, 'tak-dikenal').includes('routed-car'));
+  const osrm = j.dariOsrm({ code: 'Ok', routes: [{ distance: 8627, duration: 662, geometry: { coordinates: [[107.66, -6.91], [107.61, -6.89]] } }] });
+  assert.deepEqual(osrm.titik[0], { lat: -6.91, lon: 107.66 });
+  assert.equal(osrm.jarakM, 8627);
+  assert.equal(j.dariOsrm({ code: 'NoRoute' }), null);
+
+  const proj = j.kotakProyeksi(L, 200, 60, 10);
+  const a = proj(L[0]);
+  const c = proj(L[2]);
+  assert.ok(Math.abs(c.y - 10) < 0.01 && Math.abs(a.y - 50) < 0.01, 'tinggi memenuhi kotak');
+  assert.ok(Math.abs((a.x + proj(L[1]).x) / 2 - 100) < 0.01, 'lebar jalur di tengah kotak');
+}
+
 console.log('cek-utils: semua lolos');

@@ -1,5 +1,6 @@
 import { JENIS } from '../components/IkonJenis';
 import { fraksiPadaRute } from './geo';
+import { fraksiPadaJalur, parseSegments } from './jalur';
 import { keberangkatanBerikutnya } from './jadwal';
 
 // Label asal/tujuan: dari backend bila ada, selain itu dari nama "A -> B", terakhir generik.
@@ -23,11 +24,16 @@ export function asalTujuan(rute) {
   };
 }
 
-// Titik rawan dari `causes` diposisikan berurutan di sepanjang garis asal -> tujuan.
+// Titik rawan dari `causes` diposisikan berurutan di sepanjang jalur (segments) atau garis asal -> tujuan.
 export function titikGarisMini(rute, causes = []) {
   const { asal, tujuan } = asalTujuan(rute);
+  const jalur = parseSegments(rute.segments_json);
   return causes
-    .map((c) => ({ id: c.id, jenis: c.incident_type, fraksi: fraksiPadaRute({ lat: c.lat, lon: c.lon }, asal, tujuan) }))
+    .map((c) => {
+      const p = { lat: c.lat, lon: c.lon };
+      const fraksi = jalur ? fraksiPadaJalur(p, jalur) : fraksiPadaRute(p, asal, tujuan);
+      return { id: c.id, jenis: c.incident_type, fraksi, ...p };
+    })
     .sort((a, b) => a.fraksi - b.fraksi);
 }
 
