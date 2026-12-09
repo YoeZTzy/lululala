@@ -1,4 +1,6 @@
-# Rencana Hi-Fi LintasSiaga (mobile)
+# Rencana Hi-Fi Lululala (mobile)
+
+> Nama aplikasi berganti dari LintasSiaga ke Lululala; file Figma dan koleksi token masih bernama LintasSiaga.
 
 Branch: `feat/aplikasi-hifi` · Sumber desain: Figma `7xbGb6IY7blGpgDG1eQZLZ`, halaman Hi-Fi (section `10:267`).
 

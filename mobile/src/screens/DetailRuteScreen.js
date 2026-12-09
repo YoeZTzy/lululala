@@ -72,6 +72,7 @@ export default function DetailRuteScreen({ navigation, route }) {
   const tingkat = risk?.risk_level || 'Aman';
   const w = warnaRisiko[tingkat];
   const hujan = labelHujan(data?.cuaca?.rain_mm);
+  const waktuCuaca = labelWaktuCuaca(data?.cuaca?.recorded_at);
 
   let garis = [];
   let segmenRawan = null;
@@ -209,8 +210,8 @@ export default function DetailRuteScreen({ navigation, route }) {
                   <ItemTitikRawan
                     jenis="Cuaca"
                     ikon={<CloudRain size={16} color={colors.teks.terbalik} strokeWidth={1.75} />}
-                    judul={labelWaktuCuaca(data.cuaca.recorded_at)?.basi ? `${hujan.label} (data lama)` : `${hujan.label} saat ini`}
-                    keterangan={`Open-Meteo · ${labelWaktuCuaca(data.cuaca.recorded_at)?.teks || '-'}`}
+                    judul={waktuCuaca?.basi ? `${hujan.label} (data lama)` : `${hujan.label} saat ini`}
+                    keterangan={`Open-Meteo · ${waktuCuaca?.teks || '-'}`}
                     nilai={hujan.singkat}
                     fraksi={hujan.fraksi}
                     terakhir

@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import MapView from 'react-native-maps';
 import * as Haptics from 'expo-haptics';
-import { Info, MapPin, Megaphone } from 'lucide-react-native';
+import { Info, MapPin, Megaphone, Pencil } from 'lucide-react-native';
 import { Chip, DAFTAR_JENIS, HeaderRingkas, Input, JENIS, Penanda, Tombol } from '../components';
 import BilahStatus from '../components/BilahStatus';
 import PesanGalat from '../components/PesanGalat';
@@ -20,15 +20,15 @@ const KEPARAHAN = [
 ];
 const KETERANGAN_MAKS = 300; // ReportCreateReq.description max_length
 
-export default function LaporScreen({ navigation }) {
+export default function LaporScreen({ navigation, route }) {
   const { token } = useAuth();
-  const refPeta = useRef(null);
-  const refJeda = useRef(null);
+  const refDipilihManual = useRef(false); // GPS yang datang terlambat tidak menimpa pilihan manual
 
   const [jenis, setJenis] = useState('genangan');
   const [keparahan, setKeparahan] = useState(1);
   const [titik, setTitik] = useState({ lat: BANDUNG.latitude, lon: BANDUNG.longitude });
-  const [akurasi, setAkurasi] = useState(null);
+  const [akurasi, setAkurasi] = useState(null); // hanya untuk titik dari GPS
+  const [manual, setManual] = useState(false);
   const [tempat, setTempat] = useState(null);
   const [keterangan, setKeterangan] = useState('');
   const [mengirim, setMengirim] = useState(false);
@@ -37,20 +37,29 @@ export default function LaporScreen({ navigation }) {
 
   useEffect(() => {
     posisiSaya()
-      .then((p) => {
+      .then(async (p) => {
+        if (refDipilihManual.current) return;
+        setTitik({ lat: p.lat, lon: p.lon });
         setAkurasi(p.akurasi);
-        refPeta.current?.animateToRegion({ latitude: p.lat, longitude: p.lon, latitudeDelta: 0.004, longitudeDelta: 0.004 }, 400);
+        const label = await namaTempat(p);
+        if (!refDipilihManual.current) setTempat(label);
       })
-      .catch((err) => setInfoLokasi(`${err.message} Geser peta ke lokasi kejadian.`));
-    return () => clearTimeout(refJeda.current);
+      .catch((err) => setInfoLokasi(`${err.message} Ketuk peta untuk memilih lokasi kejadian.`));
   }, []);
 
-  function petaBerubah(r) {
-    const p = { lat: r.latitude, lon: r.longitude };
-    setTitik(p);
-    clearTimeout(refJeda.current);
-    refJeda.current = setTimeout(() => namaTempat(p).then(setTempat), 500);
-  }
+  // Kembali dari PilihLokasi: hanya lokasi yang berubah; jenis, keparahan, dan keterangan tetap.
+  const pilihan = route.params?.pilihan;
+  useEffect(() => {
+    if (pilihan?.jenis !== 'lapor') return;
+    refDipilihManual.current = true;
+    setTitik({ lat: pilihan.titik.lat, lon: pilihan.titik.lon });
+    setTempat(pilihan.titik.label);
+    setAkurasi(null);
+    setManual(true);
+    setInfoLokasi('');
+  }, [pilihan]);
+
+  const ubahLokasi = () => navigation.navigate('PilihLokasi', { jenis: 'lapor', awal: titik });
 
   async function kirim() {
     setGalat('');
@@ -77,7 +86,8 @@ export default function LaporScreen({ navigation }) {
     }
   }
 
-  const alamat = [tempat, akurasi != null ? `akurasi ${Math.round(akurasi)} m` : null].filter(Boolean).join(' · ');
+  const sumber = manual ? 'dipilih di peta' : akurasi != null ? `akurasi ${Math.round(akurasi)} m` : null;
+  const alamat = [tempat, sumber].filter(Boolean).join(' · ');
 
   return (
     <View style={styles.layar}>
@@ -118,23 +128,32 @@ export default function LaporScreen({ navigation }) {
 
           <View style={styles.bagian}>
             <Text style={t('semibold', 12, colors.teks.sekunder)}>Lokasi</Text>
-            <View style={styles.peta}>
-              <MapView
-                ref={refPeta}
-                style={StyleSheet.absoluteFill}
-                initialRegion={BANDUNG}
-                onRegionChangeComplete={petaBerubah}
-                toolbarEnabled={false}
-                rotateEnabled={false}
-                pitchEnabled={false}
-              />
+            {/* Pratinjau statis: semua gestur mati, ketuk membuka PilihLokasi layar penuh. */}
+            <Pressable
+              style={styles.peta}
+              onPress={ubahLokasi}
+              accessibilityRole="button"
+              accessibilityLabel="Ubah lokasi kejadian"
+            >
+              <View style={StyleSheet.absoluteFill} pointerEvents="none">
+                <MapView
+                  style={StyleSheet.absoluteFill}
+                  region={{ latitude: titik.lat, longitude: titik.lon, latitudeDelta: 0.004, longitudeDelta: 0.004 }}
+                  scrollEnabled={false}
+                  zoomEnabled={false}
+                  rotateEnabled={false}
+                  pitchEnabled={false}
+                  toolbarEnabled={false}
+                />
+              </View>
               <View style={styles.tengah} pointerEvents="none">
                 <Penanda status="Baru" jenis={jenis} ukuran={54} />
               </View>
-              <View style={styles.petunjuk} pointerEvents="none">
-                <Text style={t('semibold', 11, colors.teks.sekunder)}>Geser peta untuk menyesuaikan</Text>
+              <View style={styles.tombolUbah} pointerEvents="none">
+                <Pencil size={13} color={colors.brand.biru} strokeWidth={2.25} />
+                <Text style={t('bold', 12, colors.brand.biru)}>Ubah lokasi</Text>
               </View>
-            </View>
+            </Pressable>
             {alamat ? (
               <View style={styles.alamat}>
                 <MapPin size={13} color={colors.brand.biru} strokeWidth={2} />
@@ -187,13 +206,17 @@ const styles = StyleSheet.create({
   },
   peta: { height: 120, borderRadius: 16, overflow: 'hidden', backgroundColor: colors.permukaan.latar },
   tengah: { ...StyleSheet.absoluteFillObject, alignItems: 'center', justifyContent: 'center' },
-  petunjuk: {
+  // Bentuk tombol kecil "Coba lagi" (GalatBagian): tinggi 30, radius 15.
+  tombolUbah: {
     position: 'absolute',
-    left: 10,
+    right: 10,
     bottom: 10,
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-    borderRadius: radius.badgeStatus,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    height: 30,
+    paddingHorizontal: 12,
+    borderRadius: 15,
     backgroundColor: colors.permukaan.kartu,
   },
   alamat: { flexDirection: 'row', alignItems: 'center', gap: 6 },

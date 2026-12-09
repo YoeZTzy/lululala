@@ -7,10 +7,8 @@ import { JENIS, LABEL_BANTAH, labelKeparahan } from './IkonJenis';
 import { PenandaLaporan } from './Penanda';
 import Tombol from './Tombol';
 
-const PILIHAN = { confirmation: 'Masih ada', dispute: null };
-
-// Kartu bawah Peta untuk laporan warga yang belum menjadi titik rawan. Warga lain bisa
-// mengonfirmasi/membantah langsung dari sini agar titik rawan bisa terbentuk.
+// Kartu bawah Peta untuk laporan warga yang belum menjadi titik rawan (struktur KartuRingkasTitik,
+// Figma 18:1041) + tombol tanggapan seperti Detail Titik Rawan.
 export default function KartuLaporan({ laporan: l, jarak, mengirim, pesan, onTanggapi, style }) {
   const nama = (JENIS[l.incident_type] || JENIS.genangan).label;
   const bantah = LABEL_BANTAH[l.incident_type] || 'Sudah tidak ada';
@@ -19,15 +17,18 @@ export default function KartuLaporan({ laporan: l, jarak, mengirim, pesan, onTan
   const status = l.is_mine
     ? 'Ini laporanmu. Tanggapan warga lain akan menaikkan skornya.'
     : l.my_vote
-      ? `Kamu sudah menjawab: ${PILIHAN[l.my_vote] || bantah}.`
+      ? `Kamu sudah menjawab: ${l.my_vote === 'confirmation' ? 'Masih ada' : bantah}.`
       : null;
 
   return (
     <View style={[styles.kartu, style]}>
       <View style={styles.kepala}>
-        <PenandaLaporan jenis={l.incident_type} ukuran={42} />
+        <View style={styles.wadahPenanda}>
+          <PenandaLaporan jenis={l.incident_type} ukuran={30} />
+        </View>
         <View style={{ flex: 1, gap: 4 }}>
           <View style={styles.badge}>
+            <View style={styles.titik} />
             <Text style={t('bold', 11, colors.teks.sekunder)}>Belum terverifikasi</Text>
           </View>
           <Text style={t('extrabold', 16, colors.teks.utama)} numberOfLines={1}>
@@ -41,7 +42,7 @@ export default function KartuLaporan({ laporan: l, jarak, mengirim, pesan, onTan
       </View>
 
       {l.description ? (
-        <Text style={[t('medium', 13, colors.teks.utama), { lineHeight: 19 }]} numberOfLines={2}>
+        <Text style={[t('medium', 12, colors.teks.sekunder), { lineHeight: 17.4 }]} numberOfLines={2}>
           {l.description}
         </Text>
       ) : null}
@@ -53,9 +54,13 @@ export default function KartuLaporan({ laporan: l, jarak, mengirim, pesan, onTan
         </View>
         <Text style={t('extrabold', 13, colors.teks.utama)}>{persen}%</Text>
       </View>
-      <Text style={t('medium', 12, colors.teks.sekunder)}>
-        {l.confirmations} konfirmasi · {l.disputes} bantahan · jadi titik rawan di 60%
-      </Text>
+
+      <View style={styles.warga}>
+        <Text style={[t('bold', 12, colors.teks.utama), { flex: 1 }]}>
+          {l.confirmations} konfirmasi · {l.disputes} bantahan
+        </Text>
+        <Text style={t('bold', 11, colors.teks.samar)}>Jadi titik rawan di 60%</Text>
+      </View>
 
       <View style={styles.tombol}>
         <Tombol
@@ -90,7 +95,7 @@ const styles = StyleSheet.create({
     backgroundColor: colors.permukaan.kartu,
     borderRadius: radius.tabBar,
     padding: 16,
-    gap: 10,
+    gap: 12,
     shadowColor: '#08244A',
     shadowOffset: { width: 0, height: 8 },
     shadowOpacity: 0.12,
@@ -98,15 +103,30 @@ const styles = StyleSheet.create({
     elevation: 6,
   },
   kepala: { flexDirection: 'row', alignItems: 'flex-start', gap: 12 },
+  wadahPenanda: { width: 42, height: 42, alignItems: 'center', justifyContent: 'center' },
+  // Bentuk Badge Status (Figma 11:378) dengan warna netral.
   badge: {
+    flexDirection: 'row',
+    alignItems: 'center',
     alignSelf: 'flex-start',
-    paddingHorizontal: 8,
-    paddingVertical: 3,
+    gap: 6,
+    paddingLeft: 8,
+    paddingRight: 10,
+    paddingVertical: 4,
     borderRadius: radius.badgeStatus,
     backgroundColor: colors.permukaan.isian,
   },
+  titik: { width: 7, height: 7, borderRadius: 3.5, backgroundColor: colors.teks.samar },
   keyakinan: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   bar: { flex: 1, height: 6, borderRadius: 3, backgroundColor: colors.garis.halus, overflow: 'hidden' },
-  isi: { height: 6, borderRadius: 3, backgroundColor: colors.risiko.hindari, opacity: 0.6 },
-  tombol: { flexDirection: 'row', gap: 10, marginTop: 2 },
+  isi: { height: 6, borderRadius: 3, backgroundColor: colors.risiko.hindari },
+  warga: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    paddingTop: 12,
+    borderTopWidth: 1,
+    borderTopColor: colors.garis.halus,
+  },
+  tombol: { flexDirection: 'row', gap: 10 },
 });

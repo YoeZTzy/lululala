@@ -7,7 +7,7 @@ export function LogoTanda({ size = 64 }) {
   return <SvgXml xml={logoTanda} width={size} height={size} />;
 }
 
-// Logo/Lengkap: tanda 44 + "LintasSiaga" 26 ExtraBold. `terbalik` untuk latar gelap.
+// Logo/Lengkap: tanda 44 + "Lululala" 26 ExtraBold. `terbalik` untuk latar gelap.
 export function LogoLengkap({ ukuranTanda = 44, ukuranTeks = 26, jarak = 12, terbalik = false }) {
   return (
     <View style={[styles.baris, { gap: jarak }]}>
@@ -18,8 +18,8 @@ export function LogoLengkap({ ukuranTanda = 44, ukuranTeks = 26, jarak = 12, ter
           { letterSpacing: -0.02 * ukuranTeks },
         ]}
       >
-        Lintas
-        <Text style={{ color: terbalik ? colors.teks.terbalik : colors.brand.biruCerah }}>Siaga</Text>
+        Lulu
+        <Text style={{ color: terbalik ? colors.teks.terbalik : colors.brand.biruCerah }}>lala</Text>
       </Text>
     </View>
   );

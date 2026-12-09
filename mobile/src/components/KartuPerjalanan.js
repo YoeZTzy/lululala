@@ -1,78 +1,94 @@
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { CloudRain, LocateOff, Route } from 'lucide-react-native';
+import {
+  Info,
+  LocateOff,
+  MapPinOff,
+  OctagonExclamationPoint,
+  ShieldCheck,
+  TriangleExclamationPoint,
+} from 'lucide-react-native';
 import { colors, t, warnaRisiko } from '../theme';
 import { formatJarak } from '../utils/geo';
 import { ringkasPenyebab } from '../utils/rute';
-import { BadgeRisiko } from './Badge';
+
+// Pola "kesimpulan risiko" Detail Rute (Figma 18:827), untuk perjalanan ke faskes/destinasi.
+const KESIMPULAN = {
+  Hindari: { judul: 'Sebaiknya hindari perjalanan ke sini', Ikon: OctagonExclamationPoint },
+  Waspada: { judul: 'Waspada di perjalanan ke sini', Ikon: TriangleExclamationPoint },
+  Aman: { judul: 'Perjalanan ke sini aman saat ini', Ikon: ShieldCheck },
+};
 
 function kalimatCuaca(faktor) {
-  if (faktor == null) return null;
-  if (faktor <= 0) return 'Cuaca tidak menambah risiko saat ini.';
-  return `Hujan ikut menaikkan risiko (faktor cuaca ${String(faktor).replace('.', ',')}).`;
+  if (!faktor || faktor <= 0) return '';
+  return ` Hujan ikut menaikkan risiko (faktor cuaca ${String(faktor).replace('.', ',')}).`;
+}
+
+// Catatan tanpa penilaian risiko: gaya "catatan privasi" (Figma 16:556).
+function Catatan({ Ikon, teks, aksi, onAksi }) {
+  return (
+    <View style={styles.catatan}>
+      <Ikon size={16} color={colors.brand.biruTua} strokeWidth={2} />
+      <Text style={[t('medium', 12, colors.brand.biruTua), { flex: 1, lineHeight: 17.4 }]}>{teks}</Text>
+      {onAksi ? (
+        <Pressable onPress={onAksi} accessibilityRole="button" hitSlop={8}>
+          <Text style={t('extrabold', 12, colors.brand.biru)}>{aksi}</Text>
+        </Pressable>
+      ) : null}
+    </View>
+  );
 }
 
 // "Perjalanan ke sini": risiko rute Lululala dari lokasi pengguna ke faskes/destinasi.
-// `risiko` = route_risk layanan integrasi; `lokasiDitolak` = izin lokasi tidak diberikan.
-export default function KartuPerjalanan({ risiko, jarakM, lokasiDitolak, tanpaKoordinat, onAktifkanLokasi, style }) {
-  const tingkat = risiko?.risk_level;
-  const aksen = tingkat ? warnaRisiko[tingkat]?.utama : colors.garis.halus;
+// `risiko` = route_risk layanan integrasi (bisa null).
+export default function KartuPerjalanan({ risiko, jarakM, lokasiDitolak, tanpaKoordinat, diLuarCakupan, onAktifkanLokasi }) {
+  const jarak = jarakM != null ? `${formatJarak(jarakM)} dari lokasimu` : '';
+  const k = KESIMPULAN[risiko?.risk_level];
 
   let isi;
   if (tanpaKoordinat) {
-    isi = <Text style={styles.teks}>Lokasi tempat ini belum tersedia, jadi risiko perjalanan belum bisa dinilai.</Text>;
+    isi = <Catatan Ikon={MapPinOff} teks="Lokasi tempat ini belum tersedia, jadi risiko perjalanan belum bisa dinilai." />;
+  } else if (diLuarCakupan) {
+    isi = <Catatan Ikon={MapPinOff} teks={[jarak, 'Di luar cakupan pemantauan jalan Kota Bandung'].filter(Boolean).join(' · ')} />;
   } else if (lokasiDitolak) {
     isi = (
-      <View style={styles.baris}>
-        <LocateOff size={16} color={colors.teks.samar} strokeWidth={2} />
-        <Text style={[styles.teks, { flex: 1 }]}>Aktifkan lokasi untuk melihat risiko perjalanan</Text>
-        {onAktifkanLokasi ? (
-          <Pressable onPress={onAktifkanLokasi} accessibilityRole="button" hitSlop={8}>
-            <Text style={t('bold', 12, colors.brand.biru)}>Aktifkan</Text>
-          </Pressable>
-        ) : null}
-      </View>
+      <Catatan Ikon={LocateOff} teks="Aktifkan lokasi untuk melihat risiko perjalanan" aksi="Aktifkan" onAksi={onAktifkanLokasi} />
     );
-  } else if (!tingkat) {
-    isi = <Text style={styles.teks}>{risiko?.message || 'Penilaian risiko perjalanan belum tersedia.'}</Text>;
+  } else if (!k) {
+    isi = <Catatan Ikon={Info} teks={risiko?.message || 'Penilaian risiko perjalanan belum tersedia.'} />;
   } else {
-    const cuaca = kalimatCuaca(risiko.weather_factor);
+    const w = warnaRisiko[risiko.risk_level];
     isi = (
-      <>
-        <Text style={[t('semibold', 13, colors.teks.utama), { lineHeight: 19 }]}>{ringkasPenyebab(risiko)}</Text>
-        {cuaca ? (
-          <View style={styles.baris}>
-            <CloudRain size={14} color={colors.teks.samar} strokeWidth={2} />
-            <Text style={[styles.teks, { flex: 1 }]}>{cuaca}</Text>
-          </View>
-        ) : null}
-      </>
+      <View style={[styles.kesimpulan, { backgroundColor: w.bg }]}>
+        <k.Ikon size={20} color={w.utama} strokeWidth={2} />
+        <View style={{ flex: 1, gap: 2 }}>
+          <Text style={t('extrabold', 14, w.teks)}>{k.judul}</Text>
+          <Text style={[t('medium', 12, w.teks), { lineHeight: 17.4 }]}>
+            {jarak ? `${jarak}. ` : ''}
+            {ringkasPenyebab(risiko)}
+            {kalimatCuaca(risiko.weather_factor)}
+          </Text>
+        </View>
+      </View>
     );
   }
 
   return (
-    <View style={[styles.kartu, { borderLeftColor: aksen }, style]}>
-      <View style={styles.baris}>
-        <Route size={16} color={colors.brand.biru} strokeWidth={2} />
-        <Text style={[t('extrabold', 15, colors.teks.utama), { flex: 1 }]}>Perjalanan ke sini</Text>
-        {tingkat && !lokasiDitolak ? <BadgeRisiko tingkat={tingkat} /> : null}
-      </View>
-      {jarakM != null && !lokasiDitolak ? (
-        <Text style={t('bold', 12, colors.teks.sekunder)}>{formatJarak(jarakM)} dari lokasimu</Text>
-      ) : null}
+    <View style={{ gap: 10 }}>
+      <Text style={[t('extrabold', 11, colors.teks.samar), { letterSpacing: 0.66 }]}>PERJALANAN KE SINI</Text>
       {isi}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  kartu: {
-    backgroundColor: colors.permukaan.latar,
-    borderRadius: 16,
-    borderLeftWidth: 4,
-    paddingHorizontal: 16,
-    paddingVertical: 14,
-    gap: 8,
+  kesimpulan: { flexDirection: 'row', alignItems: 'flex-start', gap: 12, padding: 14, borderRadius: 16 },
+  catatan: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 10,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    borderRadius: 14,
+    backgroundColor: colors.brand.langit50,
   },
-  baris: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  teks: { ...t('medium', 12, colors.teks.sekunder), lineHeight: 18 },
 });

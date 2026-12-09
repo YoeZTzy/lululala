@@ -46,39 +46,42 @@ export function PenandaLokasiSaya({ ukuran = 36 }) {
   return <SvgXml xml={penandaLokasiSaya} width={ukuran} height={ukuran} />;
 }
 
-// Laporan warga yang belum menjadi titik rawan: lebih kecil dan pucat, tanpa halo.
+// Laporan warga yang belum menjadi titik rawan: inti tanpa halo, isi pucat.
 // Tanpa opacity/elevation: di Android keduanya menimbulkan kotak abu-abu pada snapshot Marker.
 export function PenandaLaporan({ jenis, ukuran = 30 }) {
   return (
-    <View style={[styles.laporan, { width: ukuran, height: ukuran, borderRadius: ukuran / 2 }]}>
+    <View style={[styles.laporan, { width: ukuran, height: ukuran, borderRadius: ukuran / 2, borderWidth: ukuran / 10 }]}>
       <IkonJenis jenis={jenis} size={ukuran * 0.5} color={colors.risiko.hindari} strokeWidth={2} />
     </View>
   );
 }
 
-// Lapisan mitra di Peta, warna netral agar tidak terbaca sebagai bahaya.
+// Lapisan mitra di Peta: inti Figma berwarna biru-tua (bukan warna risiko).
 // Faskes = kotak membulat + Cross, Wisata = lingkaran + Landmark.
 export function PenandaTempat({ jenis, ukuran = 30 }) {
   const faskes = jenis === 'faskes';
   const Ikon = faskes ? Cross : Landmark;
   return (
-    <View style={[styles.tempat, { width: ukuran, height: ukuran, borderRadius: faskes ? ukuran * 0.3 : ukuran / 2 }]}>
-      <Ikon size={ukuran * 0.5} color={colors.brand.biruTua} strokeWidth={2.25} />
+    <View
+      style={[
+        styles.tempat,
+        { width: ukuran, height: ukuran, borderRadius: faskes ? ukuran * 0.3 : ukuran / 2, borderWidth: ukuran / 10 },
+      ]}
+    >
+      <Ikon size={ukuran * 0.5} color={colors.teks.terbalik} strokeWidth={2} />
     </View>
   );
 }
 
 const styles = StyleSheet.create({
   tempat: {
-    backgroundColor: colors.permukaan.kartu,
-    borderWidth: 2,
-    borderColor: colors.brand.biruTua,
+    backgroundColor: colors.brand.biruTua,
+    borderColor: colors.permukaan.kartu,
     alignItems: 'center',
     justifyContent: 'center',
   },
   laporan: {
     backgroundColor: colors.risiko.hindariBg,
-    borderWidth: 2,
     borderColor: colors.permukaan.kartu,
     alignItems: 'center',
     justifyContent: 'center',

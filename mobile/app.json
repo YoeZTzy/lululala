@@ -1,6 +1,6 @@
 {
   "expo": {
-    "name": "LintasSiaga",
+    "name": "Lululala",
     "slug": "lululala",
     "version": "1.0.0",
     "orientation": "portrait",
@@ -15,6 +15,8 @@
       "supportsTablet": true
     },
     "android": {
+      "package": "com.lululala.app",
+      "versionCode": 1,
       "adaptiveIcon": {
         "backgroundColor": "#0C447C",
         "foregroundImage": "./assets/android-icon-foreground.png",
@@ -31,7 +33,7 @@
       [
         "expo-location",
         {
-          "locationWhenInUsePermission": "LintasSiaga memakai lokasimu untuk menandai laporan dan menampilkan titik rawan di sekitarmu."
+          "locationWhenInUsePermission": "Lululala memakai lokasimu untuk menandai laporan dan menampilkan titik rawan di sekitarmu."
         }
       ]
     ]

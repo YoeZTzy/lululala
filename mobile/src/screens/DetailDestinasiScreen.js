@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { ActivityIndicator, Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import MapView, { Marker } from 'react-native-maps';
 import { ArrowLeft, BookOpen, ChevronDown, Info, MapPin, Navigation } from 'lucide-react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -11,6 +11,7 @@ import {
   JENIS,
   KartuPerjalanan,
   KeadaanError,
+  Penanda,
   PenandaLokasiSaya,
   PenandaTempat,
   Skeleton,
@@ -22,24 +23,15 @@ import useMuat from '../hooks/useMuat';
 import ApiService from '../services/ApiService';
 import { colors, radius, t } from '../theme';
 import { jarakMeter } from '../utils/geo';
-import { posisiSaya } from '../utils/lokasi';
-import { cuplikan, punyaKoordinat, teksCerita, urlRuteMaps } from '../utils/mitra';
+import { muatDenganLokasi } from '../utils/lokasi';
+import { cuplikan, diLuarCakupan, punyaKoordinat, urlRuteMaps } from '../utils/mitra';
+import { statusPenanda } from '../utils/penanda';
 import { relatif } from '../utils/waktu';
 
-const TINGGI_PETA = 220;
+const TINGGI_PETA = 248;
 const TUMPANG = 34;
 
-async function muatDestinasi(id) {
-  let saya = null;
-  try {
-    saya = await posisiSaya();
-  } catch {
-    saya = null;
-  }
-  const hasil = await ApiService.getDestinasiDetail(id, saya ? { fromLat: saya.lat, fromLon: saya.lon } : {});
-  return { hasil, saya };
-}
-
+// Kartu cerita budaya: cuplikan, ketuk untuk narasi lengkap (getCerita).
 function KartuCerita({ cerita }) {
   const [buka, setBuka] = useState(false);
   const [lengkap, setLengkap] = useState(null);
@@ -63,8 +55,9 @@ function KartuCerita({ cerita }) {
     }
   }
 
-  const ringkas = cuplikan(teksCerita(cerita));
-  const penuh = teksCerita(lengkap) || teksCerita(cerita);
+  const ringkas = cuplikan(cerita.narrative);
+  const penuh = lengkap?.narrative || cerita.narrative;
+  const sumber = lengkap?.source || cerita.source;
   return (
     <Pressable
       onPress={ketuk}
@@ -84,22 +77,20 @@ function KartuCerita({ cerita }) {
         />
       </View>
       <Text style={t('extrabold', 16, colors.teks.utama)}>{cerita.title}</Text>
-      {buka ? (
-        memuat ? (
-          <ActivityIndicator color={colors.brand.amber800} style={{ alignSelf: 'flex-start' }} />
-        ) : (
-          <>
-            {penuh ? <Text style={[t('medium', 13, colors.teks.utama), { lineHeight: 21 }]}>{penuh}</Text> : null}
-            {galat ? <Text style={t('semibold', 12, colors.teks.sekunder)}>{galat}</Text> : null}
-            {lengkap?.source || cerita.source ? (
-              <Text style={t('medium', 11, colors.teks.samar)}>Sumber: {lengkap?.source || cerita.source}</Text>
-            ) : null}
-          </>
-        )
-      ) : ringkas ? (
-        <Text style={[t('medium', 13, colors.teks.sekunder), { lineHeight: 19 }]}>{ringkas}</Text>
+      {buka && memuat ? (
+        <View style={{ gap: 8 }}>
+          <Skeleton tinggi={12} />
+          <Skeleton tinggi={12} />
+          <Skeleton tinggi={12} lebar="60%" />
+        </View>
+      ) : buka ? (
+        <>
+          {penuh ? <Text style={[t('medium', 13, colors.teks.utama), { lineHeight: 20 }]}>{penuh}</Text> : null}
+          {galat ? <Text style={t('semibold', 12, colors.teks.sekunder)}>{galat}</Text> : null}
+          {sumber ? <Text style={t('medium', 11, colors.teks.samar)}>Sumber: {sumber}</Text> : null}
+        </>
       ) : (
-        <Text style={t('semibold', 12, colors.brand.amber800)}>Ketuk untuk membaca</Text>
+        <Text style={[t('medium', 12, colors.teks.sekunder), { lineHeight: 17.4 }]}>{ringkas || 'Ketuk untuk membaca'}</Text>
       )}
     </Pressable>
   );
@@ -108,7 +99,10 @@ function KartuCerita({ cerita }) {
 export default function DetailDestinasiScreen({ navigation, route }) {
   const { id } = route.params;
   const insets = useSafeAreaInsets();
-  const { data, memuat, galat, muatUlang } = useMuat(() => muatDestinasi(id), { saatFokus: false });
+  const { data, memuat, galat, muatUlang } = useMuat(
+    () => muatDenganLokasi((saya) => ApiService.getDestinasiDetail(id, saya ? { fromLat: saya.lat, fromLon: saya.lon } : {})),
+    { saatFokus: false }
+  );
 
   const d = data?.hasil.data;
   const w = d?.destinasi;
@@ -133,9 +127,7 @@ export default function DetailDestinasiScreen({ navigation, route }) {
             </Marker>
             {(sekitar?.hazards || []).map((h) => (
               <Marker key={h.id} coordinate={{ latitude: h.lat, longitude: h.lon }} anchor={{ x: 0.5, y: 0.5 }}>
-                <View style={styles.titikRawanMini}>
-                  <IkonJenis jenis={h.incident_type} size={12} color={colors.teks.terbalik} />
-                </View>
+                <Penanda status={statusPenanda(h)} jenis={h.incident_type} ukuran={36} />
               </Marker>
             ))}
             {saya ? (
@@ -145,7 +137,7 @@ export default function DetailDestinasiScreen({ navigation, route }) {
             ) : null}
           </MapView>
         ) : (
-          <View style={[StyleSheet.absoluteFill, styles.petaKosong]} />
+          <View style={[StyleSheet.absoluteFill, { backgroundColor: colors.garis.halus }]} />
         )}
         <TombolBulat Ikon={ArrowLeft} onPress={navigation.goBack} label="Kembali" style={[styles.kembali, { top: insets.top + 12 }]} />
       </View>
@@ -155,10 +147,10 @@ export default function DetailDestinasiScreen({ navigation, route }) {
           <View style={styles.pegangan} />
           {memuat ? (
             <View style={{ gap: 12 }}>
-              <Skeleton tinggi={20} lebar={80} />
+              <Skeleton tinggi={20} lebar={70} />
               <Skeleton tinggi={28} lebar="70%" />
               <Skeleton tinggi={60} />
-              <Skeleton tinggi={110} bulat={16} />
+              <Skeleton tinggi={70} bulat={16} />
             </View>
           ) : galat ? (
             galat.status === 0 ? (
@@ -189,11 +181,13 @@ export default function DetailDestinasiScreen({ navigation, route }) {
 
               <BannerSumber hasil={data.hasil} />
 
-              {w.description ? <Text style={[t('medium', 14, colors.teks.utama), { lineHeight: 22 }]}>{w.description}</Text> : null}
+              {w.description ? (
+                <Text style={[t('medium', 13, colors.teks.utama), { lineHeight: 20 }]}>{w.description}</Text>
+              ) : null}
               {w.visit_information ? (
                 <View style={styles.info}>
-                  <Info size={15} color={colors.teks.samar} strokeWidth={2} />
-                  <Text style={[t('medium', 13, colors.teks.sekunder), { flex: 1, lineHeight: 19 }]}>{w.visit_information}</Text>
+                  <Info size={16} color={colors.brand.biruTua} strokeWidth={2} />
+                  <Text style={[t('medium', 12, colors.brand.biruTua), { flex: 1, lineHeight: 17.4 }]}>{w.visit_information}</Text>
                 </View>
               ) : null}
 
@@ -202,6 +196,7 @@ export default function DetailDestinasiScreen({ navigation, route }) {
                 jarakM={saya && adaKoordinat ? jarakMeter(saya, w) : null}
                 lokasiDitolak={!saya}
                 tanpaKoordinat={!adaKoordinat}
+                diLuarCakupan={diLuarCakupan(w)}
                 onAktifkanLokasi={muatUlang}
               />
 
@@ -216,7 +211,7 @@ export default function DetailDestinasiScreen({ navigation, route }) {
 
               {sekitar ? (
                 <View style={{ gap: 4 }}>
-                  <Text style={[t('extrabold', 11, colors.teks.samar), { letterSpacing: 0.66 }]}>KONDISI JALAN SEKITAR</Text>
+                  <Text style={styles.judulBagian}>KONDISI JALAN SEKITAR</Text>
                   {sekitar.hazards?.length ? (
                     sekitar.hazards.map((h, i) => (
                       <ItemTitikRawan
@@ -224,7 +219,7 @@ export default function DetailDestinasiScreen({ navigation, route }) {
                         jenis={h.status === 'Aktif' ? 'Aktif' : 'Mereda'}
                         ikon={<IkonJenis jenis={h.incident_type} size={16} color={colors.teks.terbalik} />}
                         judul={(JENIS[h.incident_type] || JENIS.genangan).label}
-                        keterangan={`${h.report_count ?? 1} laporan · ${relatif(h.last_report_at || h.updated_at).toLowerCase()}`}
+                        keterangan={`${relatif(h.last_report_at || h.updated_at)} · ${h.report_count ?? 1} warga`}
                         nilai={`${Math.round((h.confidence_score || 0) * 100)}%`}
                         fraksi={h.confidence_score || 0}
                         onPress={() => navigation.navigate('DetailTitikRawan', { id: h.id })}
@@ -232,7 +227,7 @@ export default function DetailDestinasiScreen({ navigation, route }) {
                       />
                     ))
                   ) : (
-                    <Text style={[t('medium', 13, colors.teks.sekunder), { paddingVertical: 8 }]}>
+                    <Text style={[t('medium', 13, colors.teks.sekunder), { paddingVertical: 12 }]}>
                       {sekitar.source_status === 'fallback' ? sekitar.message : 'Tidak ada titik rawan di sekitar'}
                     </Text>
                   )}
@@ -252,7 +247,6 @@ export default function DetailDestinasiScreen({ navigation, route }) {
 
 const styles = StyleSheet.create({
   layar: { flex: 1, backgroundColor: colors.permukaan.kartu },
-  petaKosong: { backgroundColor: colors.brand.langit50 },
   kembali: { position: 'absolute', left: 16 },
   lembar: {
     flex: 1,
@@ -262,27 +256,28 @@ const styles = StyleSheet.create({
     borderTopRightRadius: radius.header,
   },
   isi: { paddingTop: 12, paddingHorizontal: 20, gap: 16 },
-  pegangan: { width: 36, height: 4, borderRadius: radius.bar, backgroundColor: colors.garis.halus, alignSelf: 'center' },
+  pegangan: { width: 36, height: 4, borderRadius: radius.bar, backgroundColor: colors.garis.halus },
   label: {
     alignSelf: 'flex-start',
-    paddingHorizontal: 8,
-    paddingVertical: 3,
+    paddingLeft: 8,
+    paddingRight: 10,
+    paddingVertical: 4,
     borderRadius: radius.badgeStatus,
     backgroundColor: colors.brand.langit50,
   },
   baris6: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   baris8: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  info: { flexDirection: 'row', gap: 8, alignItems: 'flex-start' },
-  titikRawanMini: {
-    width: 24,
-    height: 24,
-    borderRadius: 12,
-    borderWidth: 2,
-    borderColor: colors.permukaan.kartu,
-    backgroundColor: colors.risiko.hindari,
-    alignItems: 'center',
-    justifyContent: 'center',
+  judulBagian: { ...t('extrabold', 11, colors.teks.samar), letterSpacing: 0.66 },
+  // Gaya "catatan privasi" (Figma 16:556).
+  info: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 10,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    borderRadius: 14,
+    backgroundColor: colors.brand.langit50,
   },
-  cerita: { backgroundColor: colors.brand.amber50, borderRadius: 16, padding: 16, gap: 8 },
+  cerita: { backgroundColor: colors.brand.amber50, borderRadius: 16, padding: 14, gap: 8 },
   atribusi: { ...t('medium', 11, colors.teks.samar), textAlign: 'center', marginTop: 4 },
 });

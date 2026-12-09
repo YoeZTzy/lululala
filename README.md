@@ -82,6 +82,10 @@ Variabel lingkungan opsional (buat `mobile/.env.local`, jangan di-commit):
 | Variabel | Fungsi |
 |---|---|
 | `EXPO_PUBLIC_API_URL` | Base URL microservice, mis. `http://192.168.1.10:8080/api` untuk backend lokal |
-| `EXPO_PUBLIC_INTEGRATION_URL` | Base URL layanan integrasi Lululala, berakhiran `/integration`, mis. `http://192.168.1.10:8001/integration`. Dipakai untuk data faskes (SetaraSehat) dan wisata (JejakNusantara). Kosong = fitur mitra menampilkan "Layanan mitra belum dikonfigurasi". Key mitra tetap di server integrasi, tidak pernah di aplikasi. |
+| `EXPO_PUBLIC_INTEGRATION_URL` | Base URL layanan integrasi Lululala, berakhiran `/integration`. Default `https://lululala-int.stei.fun/integration`; untuk lokal mis. `http://192.168.1.10:8001/integration`. Dipakai untuk data faskes (SetaraSehat) dan wisata (JejakNusantara). Key mitra tetap di server integrasi, tidak pernah di aplikasi. |
 
 Cek util tanpa perangkat: `node mobile/scripts/cek-utils.mjs`.
+
+Ikon dan splash dibuat dari `mobile/src/assets/svg/logo-tanda.svg`: `cd mobile && node scripts/buat-ikon.mjs` (renderer diambil lewat `npx`, tidak masuk `package.json`).
+
+APK (EAS, profil di `mobile/eas.json`): `cd mobile && npx eas-cli build -p android --profile production`.

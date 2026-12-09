@@ -6,11 +6,16 @@ import { labelHujan } from '../src/utils/cuaca.js';
 import { labelWaktuCuaca, relatif } from '../src/utils/waktu.js';
 import { petakanGalat422 } from '../src/utils/galatApi.js';
 import {
+  cariNama,
   cuplikan,
+  diLuarCakupan,
+  ketRisikoKosong,
+  labelCocokKueri,
   lengkapiKoordinat,
   persenKesiapan,
   pilihTanpaKoordinat,
   punyaKoordinat,
+  sumberPerluDitandai,
   urlRuteMaps,
 } from '../src/utils/mitra.js';
 
@@ -105,14 +110,56 @@ assert.deepEqual(pilihTanpaKoordinat(daftarWisata, 2).map((d) => d.id), ['d0', '
   assert.equal(hasil.filter(punyaKoordinat).length, 6, 'd3 gagal tetap tanpa koordinat');
   assert.equal(cache.get('d2').lat, -6.91, 'hasil disimpan ke cache');
 }
-assert.equal(persenKesiapan(0.82), 82);
-assert.equal(persenKesiapan(76), 76);
+assert.equal(persenKesiapan(84), 84);
+assert.equal(persenKesiapan(1), 1, 'skala 0..100: skor 1 tetap 1, bukan 100');
+assert.equal(persenKesiapan(120), 100);
+assert.equal(persenKesiapan(-5), 0);
 assert.equal(persenKesiapan(null), null);
+
+// Cakupan pemantauan jalan: 15 km dari pusat Kota Bandung.
+const coblong = { lat: -6.8856, lon: 107.6137 };
+const pangalengan = { lat: -7.1789, lon: 107.5714 };
+assert.equal(diLuarCakupan(coblong), false);
+assert.equal(diLuarCakupan(pangalengan), true);
+assert.equal(diLuarCakupan({ lat: 0, lon: 0 }), false, 'tanpa koordinat bukan "di luar cakupan"');
+assert.equal(ketRisikoKosong(pangalengan), 'Di luar cakupan pemantauan jalan Kota Bandung');
+assert.equal(ketRisikoKosong(coblong), 'Risiko perjalanan dinilai saat dibuka');
+
+// BannerSumber: hanya fallback, atau cache lebih tua dari 10 menit.
+{
+  const kini = new Date('2026-12-08T09:00:00Z');
+  const tanda = (data, ekstra = {}) => sumberPerluDitandai({ data, fromCache: false, cachedAt: null, ...ekstra }, kini);
+  assert.equal(tanda({ source_status: 'live' }), false);
+  assert.equal(tanda({ source_status: 'fallback' }), true);
+  assert.equal(tanda({ source_status: 'cached', cached_at: '2026-12-08T08:55:00Z' }), false, 'cache 5 mnt');
+  assert.equal(tanda({ source_status: 'cached', cached_at: '2026-12-08T08:45:00Z' }), true, 'cache 15 mnt');
+  assert.equal(tanda({ source_status: 'cached' }), false, 'tanpa cached_at');
+  assert.equal(tanda({ source_status: 'live' }, { fromCache: true, cachedAt: '2026-12-08T07:00:00Z' }), true, 'offline lama');
+  assert.equal(tanda({ source_status: 'live' }, { fromCache: true, cachedAt: '2026-12-08T08:58:00Z' }), false, 'offline baru');
+  assert.equal(sumberPerluDitandai(null, kini), false);
+}
 assert.equal(
   urlRuteMaps({ lat: -6.9, lon: 107.6 }, { lat: -6.8, lon: 107.5 }),
   'https://www.google.com/maps/dir/?api=1&origin=-6.8,107.5&destination=-6.9,107.6&travelmode=driving'
 );
 assert.equal(cuplikan('a b c', 140), 'a b c');
 assert.ok(cuplikan('kata '.repeat(60), 40).endsWith('…'));
+
+// Pencarian lokal di Peta.
+{
+  const daftar = [{ nama: 'RSUD Kota Bandung' }, { nama: 'Puskesmas Dago' }, { nama: 'Taman Dago Pakar' }, { nama: 'Gedung Saté' }];
+  assert.deepEqual(cariNama(daftar, 'dago').map((x) => x.nama), ['Puskesmas Dago', 'Taman Dago Pakar']);
+  assert.deepEqual(cariNama(daftar, 'TAMAN').map((x) => x.nama), ['Taman Dago Pakar'], 'awal nama dulu, tanpa beda huruf besar');
+  assert.deepEqual(cariNama(daftar, 'sate').map((x) => x.nama), ['Gedung Saté'], 'tanpa beda aksen');
+  assert.deepEqual(cariNama(daftar, '  '), []);
+  assert.equal(cariNama(daftar, 'a', 2).length, 2);
+}
+
+// Saringan hasil geocode: label harus memuat kata kueri (>= 3 huruf).
+assert.equal(labelCocokKueri('Jl. Pemuda · Kauman', 'zzzqqq'), false);
+assert.equal(labelCocokKueri('Jl. Ir. H. Juanda · Coblong', 'jalan juanda'), true);
+assert.equal(labelCocokKueri('Jl. Cihampelas · Cipaganti', 'CIHAMPELAS 12'), true);
+assert.equal(labelCocokKueri('Jl. Asia Afrika · Braga', 'jl a'), false, 'kata < 3 huruf tidak dihitung');
+assert.equal(labelCocokKueri('Jl. Setiabudhi', 'setiabudhí'), true, 'tanpa beda aksen');
 
 console.log('cek-utils: semua lolos');

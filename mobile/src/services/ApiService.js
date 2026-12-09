@@ -192,14 +192,8 @@ const ApiService = {
   },
 
   // GET /api/me = profil + stats {reports, votes, commutes}.
-  // shortcut: server yang belum diperbarui tidak punya /me (404) -> profil dari /auth/me tanpa stats; hapus setelah deploy.
-  async getMe(token) {
-    try {
-      return await request('/me', { token });
-    } catch (err) {
-      if (err.status !== 404) throw err;
-      return request('/auth/me', { token });
-    }
+  getMe(token) {
+    return request('/me', { token });
   },
 
   // Monitoring
@@ -276,12 +270,14 @@ const ApiService = {
 
 // ---------------------------------------------------------------------------
 // Layanan integrasi Lululala (SetaraSehat + JejakNusantara). Key mitra disimpan di server
-// integrasi, bukan di aplikasi. URL dari env: EXPO_PUBLIC_INTEGRATION_URL (sudah berakhiran /integration).
+// integrasi, bukan di aplikasi. URL bisa dioverride lewat EXPO_PUBLIC_INTEGRATION_URL (berakhiran /integration).
 // Tiap respons membawa source_status ("live" | "cached" | "fallback") dan message.
 // ---------------------------------------------------------------------------
-export const INTEGRATION_URL = (process.env.EXPO_PUBLIC_INTEGRATION_URL || '').replace(/\/+$/, '');
-const INTEGRATION_TIMEOUT_MS = 15000;
-export const PESAN_MITRA_BELUM_ADA = 'Layanan mitra belum dikonfigurasi.';
+export const INTEGRATION_URL = (
+  process.env.EXPO_PUBLIC_INTEGRATION_URL || 'https://lululala-int.stei.fun/integration'
+).replace(/\/+$/, '');
+// SetaraSehat bisa ~10 dtk di permintaan pertama; layanan integrasi menunggu mitra s.d. 12 dtk.
+const INTEGRATION_TIMEOUT_MS = 25000;
 
 function qsDari(params) {
   const isi = Object.entries(params)
@@ -303,7 +299,6 @@ async function requestIntegrasi(path) {
 
 // Hasil sama dengan fetchWithCache: { data, fromCache, cachedAt, error }.
 function muatMitra(cacheKey, path) {
-  if (!INTEGRATION_URL) return Promise.reject(new ApiError(PESAN_MITRA_BELUM_ADA, 0, false));
   return fetchWithCache(`mitra_${cacheKey}`, () => requestIntegrasi(path));
 }
 

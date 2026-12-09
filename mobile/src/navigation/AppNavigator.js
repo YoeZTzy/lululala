@@ -25,6 +25,7 @@ const Auth = createNativeStackNavigator();
 const Tab = createBottomTabNavigator();
 const BerandaNav = createNativeStackNavigator();
 const PetaNav = createNativeStackNavigator();
+const LaporNav = createNativeStackNavigator();
 
 const tanpaHeader = { headerShown: false, contentStyle: { backgroundColor: colors.permukaan.latar } };
 
@@ -61,12 +62,23 @@ function PetaStack() {
   );
 }
 
+// Lapor di stack sendiri agar PilihLokasi (layar penuh) bisa dibuka tanpa tab bar dan tombol back Android
+// kembali ke formulir yang masih terisi.
+function LaporStack() {
+  return (
+    <LaporNav.Navigator screenOptions={tanpaHeader}>
+      <LaporNav.Screen name="Lapor" component={LaporScreen} />
+      <LaporNav.Screen name="PilihLokasi" component={PilihLokasiScreen} />
+    </LaporNav.Navigator>
+  );
+}
+
 function MainTabs() {
   return (
     <Tab.Navigator tabBar={(props) => <TabBar {...props} />} screenOptions={{ headerShown: false }}>
       <Tab.Screen name="BerandaTab" component={BerandaStack} options={({ route }) => opsiTab(route)} />
       <Tab.Screen name="PetaTab" component={PetaStack} options={({ route }) => opsiTab(route)} />
-      <Tab.Screen name="LaporTab" component={LaporScreen} />
+      <Tab.Screen name="LaporTab" component={LaporStack} options={({ route }) => opsiTab(route)} />
       <Tab.Screen name="ProfilTab" component={ProfilScreen} />
     </Tab.Navigator>
   );

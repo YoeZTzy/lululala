@@ -1,4 +1,5 @@
-import { Platform, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { useRef } from 'react';
+import { Animated, Platform, Pressable, RefreshControl, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { SvgXml } from 'react-native-svg';
 import MapView, { Marker } from 'react-native-maps';
@@ -7,27 +8,26 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { berandaHujan, berandaTekstur, loncengTitik } from '../assets/svg';
 import {
   AvatarWarga,
-  BadgeRisiko,
   BannerSumber,
   BarisRute,
   GalatBagian,
   KartuRute,
   KeadaanKosong,
   Penanda,
-  PenandaTempat,
   Skeleton,
 } from '../components';
 import BilahStatus from '../components/BilahStatus';
+import TiraiStatus from '../components/TiraiStatus';
 import { titikGradien } from '../components/gradien';
 import { useAuth } from '../context/AuthContext';
 import useMuat from '../hooks/useMuat';
 import ApiService from '../services/ApiService';
 import { colors, radius, t } from '../theme';
 import { labelHujan } from '../utils/cuaca';
-import { formatJarak, regionUntuk } from '../utils/geo';
+import { regionUntuk } from '../utils/geo';
 import { formatJam, labelHari, labelSisa } from '../utils/jadwal';
-import { posisiSaya } from '../utils/lokasi';
-import { labelJenisFaskes } from '../utils/mitra';
+import { muatDenganLokasi } from '../utils/lokasi';
+import { diLuarCakupan, ketRisikoKosong } from '../utils/mitra';
 import { namaRute, ringkasPenyebab, titikGarisMini, ujungRute, urutkanJadwal } from '../utils/rute';
 import { labelWaktuCuaca, sapaan } from '../utils/waktu';
 
@@ -50,16 +50,16 @@ async function muatBeranda(token) {
   };
 }
 
-// 1–2 faskes terdekat + risiko perjalanan ke sana. Tanpa izin lokasi, "terdekat" tidak bermakna.
-async function muatFaskesTerdekat() {
-  let saya = null;
-  try {
-    saya = await posisiSaya();
-  } catch {
-    return { lokasiDitolak: true, items: [], hasil: null };
-  }
-  const hasil = await ApiService.getFaskes({ lat: saya.lat, lon: saya.lon, includeRisk: true, riskLimit: 2 });
-  return { lokasiDitolak: false, items: (hasil.data?.items || []).slice(0, 2), hasil };
+// 1–2 faskes terdekat + risiko perjalanan ke sana. Tanpa lokasi tetap dimuat (tanpa jarak/risiko).
+function muatFaskesTerdekat() {
+  return muatDenganLokasi((saya) =>
+    ApiService.getFaskes(saya ? { lat: saya.lat, lon: saya.lon, includeRisk: true, riskLimit: 2 } : {})
+  );
+}
+
+// Kolom kiri Baris Rute: "0,9" + "km".
+function angkaKm(km) {
+  return km == null ? '–' : km.toFixed(1).replace('.', ',');
 }
 
 function KartuFaskesTerdekat({ muatan, onBuka }) {
@@ -74,47 +74,42 @@ function KartuFaskesTerdekat({ muatan, onBuka }) {
     );
   } else if (galat) {
     isi = <GalatBagian pesan={galat.message} onCobaLagi={galat.isNetworkError ? muatUlang : null} />;
-  } else if (data.lokasiDitolak) {
-    isi = (
-      <View style={styles.barisFaskes}>
-        <LocateOff size={16} color={colors.teks.samar} strokeWidth={2} />
-        <Text style={[t('medium', 12, colors.teks.sekunder), { flex: 1 }]}>Aktifkan lokasi untuk melihat faskes terdekat</Text>
-        <Pressable onPress={muatUlang} accessibilityRole="button" hitSlop={8}>
-          <Text style={t('bold', 12, colors.brand.biru)}>Aktifkan</Text>
-        </Pressable>
-      </View>
-    );
-  } else if (!data.items.length) {
-    isi = <Text style={[t('medium', 13, colors.teks.sekunder), { paddingVertical: 16 }]}>Belum ada data faskes di sekitarmu.</Text>;
   } else {
+    const items = (data.hasil.data?.items || []).slice(0, 2);
     isi = (
       <>
         <BannerSumber hasil={data.hasil} style={{ marginTop: 12 }} />
-        {data.items.map((f, i) => (
-          <Pressable
-            key={f.id}
-            onPress={() => onBuka(f)}
-            style={[styles.barisFaskes, i < data.items.length - 1 && styles.garisBawah]}
-            accessibilityRole="button"
-          >
-            <PenandaTempat jenis="faskes" ukuran={34} />
-            <View style={{ flex: 1, gap: 3 }}>
-              <Text style={t('bold', 14, colors.teks.utama)} numberOfLines={1}>
-                {f.nama}
-              </Text>
-              <Text style={t('medium', 12, colors.teks.sekunder)} numberOfLines={1}>
-                {[
-                  f.distance_km != null ? formatJarak(f.distance_km * 1000) : labelJenisFaskes(f.jenis),
-                  f.readiness_status,
-                ]
-                  .filter(Boolean)
-                  .join(' · ')}
-              </Text>
-            </View>
-            {f.route_risk?.risk_level ? <BadgeRisiko tingkat={f.route_risk.risk_level} /> : null}
-            <ChevronRight size={18} color={colors.teks.samar} strokeWidth={2} />
-          </Pressable>
-        ))}
+        {!data.saya ? (
+          <View style={styles.catatanLokasi}>
+            <LocateOff size={16} color={colors.brand.biruTua} strokeWidth={2} />
+            <Text style={[t('medium', 12, colors.brand.biruTua), { flex: 1, lineHeight: 17.4 }]}>
+              Aktifkan lokasi untuk melihat faskes terdekat dan risiko perjalanannya
+            </Text>
+            <Pressable onPress={muatUlang} accessibilityRole="button" hitSlop={8}>
+              <Text style={t('extrabold', 12, colors.brand.biru)}>Aktifkan</Text>
+            </Pressable>
+          </View>
+        ) : null}
+        {items.length ? (
+          items.map((f, i) => {
+            const luar = diLuarCakupan(f);
+            return (
+              <BarisRute
+                key={f.id}
+                jam={angkaKm(f.distance_km)}
+                hari="km"
+                rute={f.nama}
+                tingkat={luar ? null : f.route_risk?.risk_level}
+                keterangan={ketRisikoKosong(f)}
+                tambahan={f.readiness_status}
+                onPress={() => onBuka(f)}
+                terakhir={i === items.length - 1}
+              />
+            );
+          })
+        ) : (
+          <Text style={[t('medium', 13, colors.teks.sekunder), { paddingVertical: 16 }]}>Belum ada data faskes di sekitarmu.</Text>
+        )}
       </>
     );
   }
@@ -137,6 +132,7 @@ export default function BerandaScreen({ navigation }) {
   const faskes = useMuat(muatFaskesTerdekat, { saatFokus: false });
 
   const tinggiHeader = insets.top + TINGGI_HEADER;
+  const scrollY = useRef(new Animated.Value(0)).current;
   const g = titikGradien(GRADIEN_CUACA.sudut, width, tinggiHeader);
   const namaDepan = (user?.name || '').split(' ')[0];
   const cuaca = labelHujan(data?.ringkasan?.weather?.rain_mm);
@@ -164,8 +160,10 @@ export default function BerandaScreen({ navigation }) {
   return (
     <View style={styles.layar}>
       <BilahStatus gaya="light" />
-      <ScrollView
+      <Animated.ScrollView
         contentContainerStyle={{ paddingBottom: 20 }}
+        onScroll={Animated.event([{ nativeEvent: { contentOffset: { y: scrollY } } }], { useNativeDriver: true })}
+        scrollEventThrottle={16}
         refreshControl={
           <RefreshControl
             refreshing={menyegarkan}
@@ -336,7 +334,8 @@ export default function BerandaScreen({ navigation }) {
 
           {!memuat ? <KartuFaskesTerdekat muatan={faskes} onBuka={(f) => navigation.navigate('DetailFaskes', { id: f.id })} /> : null}
         </View>
-      </ScrollView>
+      </Animated.ScrollView>
+      <TiraiStatus gradien={GRADIEN_CUACA} tinggiGradien={tinggiHeader} scrollY={scrollY} />
     </View>
   );
 }
@@ -383,7 +382,16 @@ const styles = StyleSheet.create({
   daftar: { marginTop: 12, paddingHorizontal: 16, paddingVertical: 2 },
   sekitar: { marginTop: 14, overflow: 'hidden' },
   petaMini: { height: 96, backgroundColor: colors.permukaan.latar },
-  garisBawah: { borderBottomWidth: 1, borderBottomColor: colors.garis.halus },
-  barisFaskes: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 12 },
+  // Gaya "catatan privasi" (Figma 16:556).
+  catatanLokasi: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 10,
+    marginTop: 12,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    borderRadius: 14,
+    backgroundColor: colors.brand.langit50,
+  },
   warga: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16, paddingVertical: 12 },
 });

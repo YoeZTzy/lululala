@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import MapView, { Marker } from 'react-native-maps';
 import * as Haptics from 'expo-haptics';
-import { ChevronRight, Cross, Landmark, Navigation, Search } from 'lucide-react-native';
+import { ChevronRight, Cross, Landmark, Navigation } from 'lucide-react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
   Chip,
@@ -20,41 +20,120 @@ import {
 import BilahStatus from '../components/BilahStatus';
 import KartuLaporan from '../components/KartuLaporan';
 import KartuRingkasTitik from '../components/KartuRingkasTitik';
+import { HasilCari, KolomCari, TINGGI_KOLOM_CARI } from '../components/Pencarian';
 import TombolBulat from '../components/TombolBulat';
 import { useAuth } from '../context/AuthContext';
+import useCariTempat from '../hooks/useCariTempat';
 import ApiService from '../services/ApiService';
+import { muatFaskes, muatWisata } from '../services/lapisanMitra';
 import { colors, radius, t } from '../theme';
 import { BANDUNG, bboxDariRegion, formatJarak, jarakMeter } from '../utils/geo';
 import { posisiSaya } from '../utils/lokasi';
-import { labelJenisFaskes, lengkapiKoordinat, punyaKoordinat } from '../utils/mitra';
+import { diLuarCakupan, ketRisikoKosong, labelJenisFaskes } from '../utils/mitra';
 import { opasitasPenanda, statusPenanda, ukuranPenanda } from '../utils/penanda';
 
 // Gateway membatasi 10 permintaan/detik; tiap muat = 2 permintaan (hazards + reports).
 const JEDA_MUAT_MS = 600;
 // Laporan sejenis dalam radius ini bergabung ke titik rawan yang sama (aturan backend).
 const RADIUS_KLASTER_M = 300;
-// Koordinat destinasi dari detail JejakNusantara, disimpan selama aplikasi hidup.
-const KOORDINAT_DESTINASI = new Map();
 
-// Kartu bawah untuk faskes/destinasi terpilih di lapisan mitra.
-function KartuTempat({ jenis, tempat, jarak, onPress }) {
-  const sub =
-    jenis === 'faskes'
-      ? [labelJenisFaskes(tempat.jenis), tempat.district, tempat.readiness_status].filter(Boolean).join(' · ')
-      : [tempat.kategori, tempat.region].filter(Boolean).join(' · ');
+const DELTA_ZOOM_16 = 0.006;
+const DELTA_LABEL = 0.05; // nama tempat di bawah penanda hanya saat zoom cukup dekat
+const TINGGI_LABEL = 18; // marginTop 2 + tinggi label 16; dipakai menghitung anchor
+// Urutan tumpuk: penanda tempat di atas titik rawan yang besar, yang terpilih paling atas.
+const Z = { titik: 0, laporan: 1, tempat: 10, terpilih: 20, pin: 30 };
+const TINGGI_LABEL_PIN = 30; // label 26 + jarak 4
+const UKURAN_PIN_CARI = 20;
+
+// Penanda faskes/wisata. tracksViewChanges hanya menyala sebentar setelah tampilan berubah (label/terpilih),
+// agar Android tidak menggambar ulang bitmap penanda setiap frame.
+function MarkerTempat({ jenis, tempat, dekat, terpilih, onPress }) {
+  const [lacak, setLacak] = useState(true);
+  useEffect(() => {
+    setLacak(true);
+    const jeda = setTimeout(() => setLacak(false), 600);
+    return () => clearTimeout(jeda);
+  }, [dekat, terpilih]);
+  const ukuran = terpilih ? 38 : 30;
   return (
-    <Pressable onPress={onPress} style={[styles.kartuKosong, styles.kartuTempat]} accessibilityRole="button">
-      <PenandaTempat jenis={jenis} ukuran={42} />
-      <View style={{ flex: 1, gap: 3 }}>
-        <Text style={t('extrabold', 15, colors.teks.utama)} numberOfLines={1}>
-          {tempat.nama}
-        </Text>
-        <Text style={t('medium', 12, colors.teks.sekunder)} numberOfLines={1}>
-          {[sub, jarak != null ? `${formatJarak(jarak)} darimu` : null].filter(Boolean).join(' · ')}
-        </Text>
-        <Text style={t('bold', 12, colors.brand.biru)}>Lihat risiko perjalanan</Text>
+    <Marker
+      coordinate={{ latitude: tempat.lat, longitude: tempat.lon }}
+      anchor={{ x: 0.5, y: dekat ? ukuran / 2 / (ukuran + TINGGI_LABEL) : 0.5 }}
+      zIndex={terpilih ? Z.terpilih : Z.tempat}
+      tracksViewChanges={lacak}
+      onPress={onPress}
+      accessibilityLabel={`${jenis === 'faskes' ? 'Faskes' : 'Wisata'} ${tempat.nama}`}
+    >
+      <View style={styles.wadahTempat}>
+        <PenandaTempat jenis={jenis} ukuran={ukuran} />
+        {dekat ? (
+          <Text style={[t('bold', 10, colors.brand.biruTua), styles.labelPenanda]} numberOfLines={1}>
+            {tempat.nama}
+          </Text>
+        ) : null}
       </View>
-      <ChevronRight size={18} color={colors.teks.samar} strokeWidth={2} />
+    </Marker>
+  );
+}
+
+// Pin sementara hasil pencarian jalan/tempat, dengan label alamat di atasnya. Hilang saat peta diketuk
+// atau pencarian baru dibuka. Dipasang ulang (key) tiap titik baru, jadi cukup melacak sebentar saat muncul.
+function PinCari({ pin }) {
+  const [lacak, setLacak] = useState(true);
+  useEffect(() => {
+    const jeda = setTimeout(() => setLacak(false), 600);
+    return () => clearTimeout(jeda);
+  }, []);
+  return (
+    <Marker
+      coordinate={{ latitude: pin.lat, longitude: pin.lon }}
+      anchor={{ x: 0.5, y: (TINGGI_LABEL_PIN + UKURAN_PIN_CARI / 2) / (TINGGI_LABEL_PIN + UKURAN_PIN_CARI) }}
+      zIndex={Z.pin}
+      tracksViewChanges={lacak}
+      accessibilityLabel={`Hasil pencarian: ${pin.nama}`}
+    >
+      <View style={styles.wadahTempat}>
+        <Text style={[t('bold', 12, colors.brand.biruTua), styles.labelPin]} numberOfLines={1}>
+          {pin.nama}
+        </Text>
+        <View style={styles.titikPin} />
+      </View>
+    </Marker>
+  );
+}
+
+// Kartu bawah faskes/destinasi terpilih: struktur KartuRingkasTitik (Figma 18:1041).
+function KartuTempat({ jenis, tempat, jarak, onPress }) {
+  const faskes = jenis === 'faskes';
+  const label = faskes ? labelJenisFaskes(tempat.jenis) : tempat.kategori || 'Wisata';
+  const sub = faskes ? [tempat.district && `Kec. ${tempat.district}`, tempat.readiness_status] : [tempat.region];
+  return (
+    <Pressable onPress={onPress} style={styles.kartuTempat} accessibilityRole="button" accessibilityHint="Buka detail">
+      <View style={styles.kepalaTempat}>
+        <View style={styles.wadahPenanda}>
+          <PenandaTempat jenis={jenis} ukuran={34} />
+        </View>
+        <View style={{ flex: 1, gap: 4 }}>
+          <View style={styles.labelTempat}>
+            <Text style={t('bold', 11, colors.brand.biruTua)}>{label.charAt(0).toUpperCase() + label.slice(1)}</Text>
+          </View>
+          <Text style={t('extrabold', 16, colors.teks.utama)} numberOfLines={1}>
+            {tempat.nama}
+          </Text>
+          <Text style={t('medium', 12, colors.teks.sekunder)} numberOfLines={1}>
+            {[...sub, jarak != null ? `${formatJarak(jarak)} darimu` : null].filter(Boolean).join(' · ')}
+          </Text>
+        </View>
+      </View>
+      <View style={styles.kakiTempat}>
+        <Text style={[t('bold', 12, colors.teks.utama), { flex: 1 }]} numberOfLines={2}>
+          {ketRisikoKosong(tempat)}
+        </Text>
+        <View style={styles.detail}>
+          <Text style={t('extrabold', 12, colors.brand.biru)}>Detail</Text>
+          <ChevronRight size={16} color={colors.brand.biru} strokeWidth={2} />
+        </View>
+      </View>
     </Pressable>
   );
 }
@@ -83,6 +162,10 @@ export default function PetaScreen({ navigation, route }) {
   const [faskes, setFaskes] = useState(null); // null = belum dimuat
   const [wisata, setWisata] = useState(null);
   const [galatMitra, setGalatMitra] = useState(null);
+  const [memuatMitra, setMemuatMitra] = useState(null); // jenis lapisan yang sedang dimuat
+  const [dekat, setDekat] = useState(false);
+  const [pinCari, setPinCari] = useState(null);
+  const cari = useCariTempat({ faskes, wisata });
 
   // Permintaan lama dibatalkan dan hasilnya diabaikan, agar peta tidak berkedip ke data area sebelumnya.
   const muat = useCallback(
@@ -143,6 +226,7 @@ export default function PetaScreen({ navigation, route }) {
 
   function regionBerubah(r) {
     refRegion.current = r;
+    setDekat(r.latitudeDelta < DELTA_LABEL);
     clearTimeout(refJeda.current);
     refJeda.current = setTimeout(() => muat(r), JEDA_MUAT_MS);
   }
@@ -161,32 +245,66 @@ export default function PetaScreen({ navigation, route }) {
   // Lapisan mitra dimuat sekali saat pertama dinyalakan (data kota kecil, tidak per bbox).
   async function muatLapisan(jenis) {
     setGalatMitra(null);
+    setMemuatMitra(jenis);
     try {
-      if (jenis === 'faskes') {
-        const res = await ApiService.getFaskes();
-        setFaskes((res.data?.items || []).filter(punyaKoordinat));
-      } else {
-        const res = await ApiService.getDestinasi();
-        const items = await lengkapiKoordinat(
-          res.data?.items || [],
-          async (d) => (await ApiService.getDestinasiDetail(d.id, { includeStory: false })).data?.destinasi,
-          { cache: KOORDINAT_DESTINASI }
-        );
-        setWisata(items.filter(punyaKoordinat));
-      }
+      const items = jenis === 'faskes' ? await muatFaskes() : await muatWisata();
+      (jenis === 'faskes' ? setFaskes : setWisata)(items);
+      return items;
     } catch (err) {
       setGalatMitra({ jenis, err });
+      return null;
+    } finally {
+      setMemuatMitra(null);
     }
   }
 
   function alihkanLapisan(jenis) {
     const nyala = !lapisan[jenis];
     setLapisan((l) => ({ ...l, [jenis]: nyala }));
-    if (nyala && !(jenis === 'faskes' ? faskes : wisata)) muatLapisan(jenis);
-    if (!nyala) {
+    if (nyala) {
+      const ada = jenis === 'faskes' ? faskes : wisata;
+      if (ada) fitLapisan(jenis, ada);
+      else muatLapisan(jenis).then((items) => items && fitLapisan(jenis, items));
+    } else {
       if (terpilih?.jenis === jenis) setTerpilih(null);
       if (galatMitra?.jenis === jenis) setGalatMitra(null);
     }
+  }
+
+  // Kamera ke penanda lapisan. edgePadding ditambahkan di atas mapPadding (header + chip, kartu bawah).
+  // Faskes: hanya yang dalam cakupan kota, agar kamera tidak mundur sampai Pangalengan.
+  function fitLapisan(jenis, items) {
+    const koordinat = (jenis === 'faskes' ? items.filter((x) => !diLuarCakupan(x)) : items).map((x) => ({
+      latitude: x.lat,
+      longitude: x.lon,
+    }));
+    if (koordinat.length === 1) {
+      refPeta.current?.animateToRegion({ ...koordinat[0], latitudeDelta: 0.02, longitudeDelta: 0.02 }, 500);
+    } else if (koordinat.length > 1) {
+      refPeta.current?.fitToCoordinates(koordinat, {
+        edgePadding: { top: 24, right: 48, bottom: 72, left: 48 },
+        animated: true,
+      });
+    }
+  }
+
+  function pilihHasil(h) {
+    cari.tutup();
+    refPeta.current?.animateToRegion(
+      { latitude: h.lat, longitude: h.lon, latitudeDelta: DELTA_ZOOM_16, longitudeDelta: DELTA_ZOOM_16 },
+      500
+    );
+    if (h.tipe === 'lokasi') {
+      setPinCari(h);
+      return;
+    }
+    setLapisan((l) => ({ ...l, [h.tipe]: true }));
+    pilih(h.tipe, h.tempat.id);
+  }
+
+  function petaDiketuk() {
+    if (cari.aktif) cari.tutup();
+    setPinCari(null);
   }
 
   function tampilkanToast(teks) {
@@ -249,6 +367,7 @@ export default function PetaScreen({ navigation, route }) {
         style={StyleSheet.absoluteFill}
         initialRegion={BANDUNG}
         onRegionChangeComplete={regionBerubah}
+        onPress={petaDiketuk}
         toolbarEnabled={false}
         showsMyLocationButton={false}
         mapPadding={{ top: insets.top + 150, bottom: 200, left: 0, right: 0 }}
@@ -258,6 +377,7 @@ export default function PetaScreen({ navigation, route }) {
             key={h.id}
             coordinate={{ latitude: h.lat, longitude: h.lon }}
             anchor={{ x: 0.5, y: 0.5 }}
+            zIndex={titikTerpilih === h ? Z.terpilih : Z.titik}
             onPress={() => pilih('titik', h.id)}
             accessibilityLabel={`${(JENIS[h.incident_type] || JENIS.genangan).label}, ${h.status}`}
           >
@@ -269,6 +389,7 @@ export default function PetaScreen({ navigation, route }) {
             key={`laporan-${r.id}`}
             coordinate={{ latitude: r.lat, longitude: r.lon }}
             anchor={{ x: 0.5, y: 0.5 }}
+            zIndex={laporanTerpilih === r ? Z.terpilih : Z.laporan}
             onPress={() => pilih('laporan', r.id)}
             accessibilityLabel={`${(JENIS[r.incident_type] || JENIS.genangan).label}, belum terverifikasi`}
           >
@@ -276,27 +397,26 @@ export default function PetaScreen({ navigation, route }) {
           </Marker>
         ))}
         {tampilFaskes.map((x) => (
-          <Marker
+          <MarkerTempat
             key={`faskes-${x.id}`}
-            coordinate={{ latitude: x.lat, longitude: x.lon }}
-            anchor={{ x: 0.5, y: 0.5 }}
+            jenis="faskes"
+            tempat={x}
+            dekat={dekat}
+            terpilih={tempatTerpilih === x}
             onPress={() => pilih('faskes', x.id)}
-            accessibilityLabel={`Faskes ${x.nama}`}
-          >
-            <PenandaTempat jenis="faskes" />
-          </Marker>
+          />
         ))}
         {tampilWisata.map((x) => (
-          <Marker
+          <MarkerTempat
             key={`wisata-${x.id}`}
-            coordinate={{ latitude: x.lat, longitude: x.lon }}
-            anchor={{ x: 0.5, y: 0.5 }}
+            jenis="wisata"
+            tempat={x}
+            dekat={dekat}
+            terpilih={tempatTerpilih === x}
             onPress={() => pilih('wisata', x.id)}
-            accessibilityLabel={`Wisata ${x.nama}`}
-          >
-            <PenandaTempat jenis="wisata" />
-          </Marker>
+          />
         ))}
+        {pinCari ? <PinCari key={`${pinCari.lat},${pinCari.lon}`} pin={pinCari} /> : null}
         {saya ? (
           <Marker coordinate={{ latitude: saya.lat, longitude: saya.lon }} anchor={{ x: 0.5, y: 0.5 }} accessibilityLabel="Lokasimu">
             <PenandaLokasiSaya />
@@ -305,10 +425,14 @@ export default function PetaScreen({ navigation, route }) {
       </MapView>
 
       <View style={[styles.atas, { paddingTop: insets.top + 12 }]} pointerEvents="box-none">
-        <View style={styles.cari} accessibilityRole="search" accessibilityHint="Pencarian segera hadir">
-          <Search size={18} color={colors.teks.samar} strokeWidth={2} />
-          <Text style={t('medium', 14, colors.teks.samar)}>Cari jalan atau tempat</Text>
-        </View>
+        <KolomCari
+          cari={cari}
+          style={{ marginHorizontal: 16 }}
+          onBuka={() => {
+            setPinCari(null);
+            cari.buka();
+          }}
+        />
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filter}>
           <Chip label="Faskes" Ikon={Cross} terpilih={lapisan.faskes} onPress={() => alihkanLapisan('faskes')} />
           <Chip label="Wisata" Ikon={Landmark} terpilih={lapisan.wisata} onPress={() => alihkanLapisan('wisata')} />
@@ -328,13 +452,29 @@ export default function PetaScreen({ navigation, route }) {
         </View>
       </View>
 
+      <HasilCari
+        cari={cari}
+        onPilih={pilihHasil}
+        style={{ top: insets.top + 12 + TINGGI_KOLOM_CARI + 8, left: 16, right: 16 }}
+      />
+
       <View style={styles.bawah} pointerEvents="box-none">
         {toast ? (
           <View style={styles.toast} accessibilityLiveRegion="polite">
             <Text style={t('bold', 13, colors.teks.terbalik)}>{toast}</Text>
           </View>
         ) : null}
-        {galatMitra ? (
+        {memuatMitra ? (
+          <View style={styles.kartuKosong} accessibilityLabel="Memuat data mitra">
+            <View style={styles.memuatMitra}>
+              <Skeleton tinggi={34} lebar={34} bulat={10} />
+              <View style={{ flex: 1, gap: 8 }}>
+                <Skeleton tinggi={12} lebar="60%" />
+                <Skeleton tinggi={12} lebar="40%" />
+              </View>
+            </View>
+          </View>
+        ) : galatMitra ? (
           <View style={[styles.kartuKosong, styles.galatMitra]}>
             <GalatBagian
               pesan={galatMitra.err.message}
@@ -401,20 +541,40 @@ export default function PetaScreen({ navigation, route }) {
 const styles = StyleSheet.create({
   layar: { flex: 1, backgroundColor: colors.permukaan.latar },
   atas: { position: 'absolute', left: 0, right: 0, top: 0, gap: 12 },
-  cari: {
-    marginHorizontal: 16,
-    height: 48,
-    borderRadius: 24,
+  wadahTempat: { alignItems: 'center' },
+  labelPin: {
+    height: 26,
+    maxWidth: 220,
+    marginBottom: 4,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    lineHeight: 16,
+    borderRadius: 13,
+    borderWidth: 1,
+    borderColor: colors.garis.halus,
+    overflow: 'hidden',
+    includeFontPadding: false,
     backgroundColor: colors.permukaan.kartu,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-    paddingHorizontal: 16,
-    shadowColor: '#08244A',
-    shadowOffset: { width: 0, height: 8 },
-    shadowOpacity: 0.12,
-    shadowRadius: 12,
-    elevation: 6,
+  },
+  titikPin: {
+    width: UKURAN_PIN_CARI,
+    height: UKURAN_PIN_CARI,
+    borderRadius: UKURAN_PIN_CARI / 2,
+    borderWidth: 3,
+    borderColor: colors.permukaan.kartu,
+    backgroundColor: colors.brand.biru,
+  },
+  labelPenanda: {
+    marginTop: 2,
+    height: 16,
+    maxWidth: 110,
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    lineHeight: 12,
+    borderRadius: 8,
+    overflow: 'hidden',
+    includeFontPadding: false,
+    backgroundColor: colors.permukaan.kartu,
   },
   filter: { paddingHorizontal: 16, gap: 8, alignItems: 'center' },
   pemisahChip: { width: 1, height: 22, backgroundColor: colors.garis.halus },
@@ -444,8 +604,38 @@ const styles = StyleSheet.create({
     borderColor: colors.risiko.hindari,
   },
   bawah: { position: 'absolute', left: 12, right: 12, bottom: 12, gap: 12 },
-  kartuTempat: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  kartuTempat: {
+    backgroundColor: colors.permukaan.kartu,
+    borderRadius: radius.tabBar,
+    padding: 16,
+    gap: 12,
+    shadowColor: '#08244A',
+    shadowOffset: { width: 0, height: 8 },
+    shadowOpacity: 0.12,
+    shadowRadius: 12,
+    elevation: 6,
+  },
+  kepalaTempat: { flexDirection: 'row', alignItems: 'flex-start', gap: 12 },
+  wadahPenanda: { width: 42, height: 42, alignItems: 'center', justifyContent: 'center' },
+  labelTempat: {
+    alignSelf: 'flex-start',
+    paddingLeft: 8,
+    paddingRight: 10,
+    paddingVertical: 4,
+    borderRadius: radius.badgeStatus,
+    backgroundColor: colors.brand.langit50,
+  },
+  kakiTempat: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    paddingTop: 12,
+    borderTopWidth: 1,
+    borderTopColor: colors.garis.halus,
+  },
+  detail: { flexDirection: 'row', alignItems: 'center', gap: 2 },
   galatMitra: { paddingVertical: 4 },
+  memuatMitra: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   toast: {
     alignSelf: 'center',
     paddingHorizontal: 16,

@@ -1,4 +1,10 @@
 // Util murni data mitra (SetaraSehat & JejakNusantara) dari layanan integrasi.
+import { jarakMeter } from './geo.js';
+
+// Pusat pemantauan jalan Lululala (Kota Bandung) dan radius cakupannya.
+export const PUSAT_BANDUNG = { lat: -6.9175, lon: 107.6191 };
+export const RADIUS_CAKUPAN_KM = 15;
+const UMUR_CACHE_BANNER_MENIT = 10;
 
 const JENIS_FASKES = { puskesmas: 'Puskesmas', klinik: 'Klinik', rsud: 'RSUD', apotek: 'Apotek', rumah_sakit: 'Rumah sakit' };
 
@@ -44,11 +50,32 @@ export async function lengkapiKoordinat(items, ambil, { cache = new Map(), maks 
   return dariCache.map((d) => (!punyaKoordinat(d) && cache.has(d.id) ? { ...d, ...cache.get(d.id) } : d));
 }
 
-// Skor kesiapan SetaraSehat -> 0..100 (menerima skala 0..1 maupun 0..100).
+// Skor kesiapan SetaraSehat (skala 0..100) -> bilangan bulat 0..100.
 export function persenKesiapan(skor) {
   if (skor == null || !Number.isFinite(Number(skor))) return null;
-  const n = Number(skor);
-  return Math.round(Math.max(0, Math.min(100, n <= 1 ? n * 100 : n)));
+  return Math.round(Math.max(0, Math.min(100, Number(skor))));
+}
+
+// Faskes jauh di kabupaten (mis. Pangalengan, Ciwidey) berada di luar jalan yang dipantau Lululala.
+export function diLuarCakupan(x) {
+  return punyaKoordinat(x) && jarakMeter(PUSAT_BANDUNG, x) > RADIUS_CAKUPAN_KM * 1000;
+}
+
+// Teks pengganti saat route_risk null (layanan integrasi hanya menilai `risk_limit` faskes terdekat).
+export function ketRisikoKosong(x) {
+  return diLuarCakupan(x) ? 'Di luar cakupan pemantauan jalan Kota Bandung' : 'Risiko perjalanan dinilai saat dibuka';
+}
+
+// BannerSumber hanya muncul bila data benar-benar tidak segar: fallback, atau cache lebih tua dari 10 menit.
+// `hasil` = keluaran ApiService ({ data, fromCache, cachedAt }); fromCache = simpanan offline di HP.
+export function sumberPerluDitandai(hasil, sekarang = new Date()) {
+  const d = hasil?.data;
+  if (!d) return false;
+  if (d.source_status === 'fallback') return true;
+  const cachedAt = hasil.fromCache ? hasil.cachedAt : d.source_status === 'cached' ? d.cached_at : null;
+  if (!cachedAt) return false;
+  const umur = (sekarang - new Date(cachedAt)) / 60000;
+  return Number.isFinite(umur) && umur > UMUR_CACHE_BANNER_MENIT;
 }
 
 // Petunjuk arah Google Maps (aplikasi Maps terbuka bila terpasang).
@@ -58,16 +85,43 @@ export function urlRuteMaps(tujuan, asal) {
   return `https://www.google.com/maps/dir/?${p.join('&')}`;
 }
 
+const polos = (s) =>
+  String(s || '')
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .trim();
+
+// Cocokkan kueri ke `nama` tiap entri (tanpa beda huruf besar/aksen). Urutan: awal nama, awal kata, di tengah.
+export function cariNama(daftar, kueri, maks = 6) {
+  const k = polos(kueri);
+  if (!k) return [];
+  const peringkat = (nama) => {
+    const n = polos(nama);
+    if (n.startsWith(k)) return 0;
+    if (n.includes(` ${k}`)) return 1;
+    return n.includes(k) ? 2 : -1;
+  };
+  return daftar
+    .map((x) => [peringkat(x.nama), x])
+    .filter(([p]) => p >= 0)
+    .sort((a, b) => a[0] - b[0])
+    .slice(0, maks)
+    .map(([, x]) => x);
+}
+
+// Label hasil geocode dianggap relevan bila memuat salah satu kata kueri yang >= 3 huruf.
+export function labelCocokKueri(label, kueri) {
+  const l = polos(label);
+  return polos(kueri)
+    .split(/[^a-z0-9]+/)
+    .some((k) => k.length >= 3 && l.includes(k));
+}
+
 // Cuplikan cerita: potong di batas kata.
 export function cuplikan(teks, maks = 140) {
   const s = String(teks || '').replace(/\s+/g, ' ').trim();
   if (s.length <= maks) return s;
   const potong = s.slice(0, maks);
   return `${potong.slice(0, Math.max(potong.lastIndexOf(' '), maks * 0.6)).trim()}…`;
-}
-
-// Isi cerita JejakNusantara (nama field mentah dari mitra bisa berbeda).
-export function teksCerita(cerita) {
-  if (!cerita) return '';
-  return cerita.narrative || cerita.content || cerita.body || cerita.summary || cerita.description || '';
 }
