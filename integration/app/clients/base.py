@@ -29,7 +29,7 @@ async def request_json(
     params: Optional[Dict[str, Any]] = None,
     headers: Optional[Dict[str, str]] = None,
     json_body: Optional[Dict[str, Any]] = None,
-    timeout: float = 7.0,
+    timeout: float = 12.0,
 ) -> tuple[Any, int, int]:
     """Mengembalikan (data_json, status_code, latency_ms) atau melempar UpstreamError."""
     clean_params = {k: v for k, v in (params or {}).items() if v is not None and v != ""}
