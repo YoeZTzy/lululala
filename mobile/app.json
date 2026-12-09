@@ -22,7 +22,11 @@
         "foregroundImage": "./assets/android-icon-foreground.png",
         "backgroundImage": "./assets/android-icon-background.png",
         "monochromeImage": "./assets/android-icon-monochrome.png"
-      }
+      },
+      "permissions": [
+        "android.permission.ACCESS_COARSE_LOCATION",
+        "android.permission.ACCESS_FINE_LOCATION"
+      ]
     },
     "web": {
       "favicon": "./assets/favicon.png"
@@ -36,6 +40,12 @@
           "locationWhenInUsePermission": "Lululala memakai lokasimu untuk menandai laporan dan menampilkan titik rawan di sekitarmu."
         }
       ]
-    ]
+    ],
+    "extra": {
+      "eas": {
+        "projectId": "29117529-791c-4e19-a176-910d0ecc0c46"
+      }
+    },
+    "owner": "dawsti"
   }
 }
