@@ -3,20 +3,28 @@
 Proyek Gabungan **II3160 Teknologi Sistem Terintegrasi (TST) × II3140 Pengembangan Aplikasi Web & Mobile (PWAM)**, STEI ITB.
 
 - **Anggota:**
-  - `18224073` — Abdullah Ahmad Yusuf
-  - `18224095` — Sirojul Firdaus
-- **URL Microservice Live:** `https://lululala.stei.fun/api`
-- **Swagger UI / OpenAPI:** `https://lululala.stei.fun/api/docs`
+  - `18224073` — Abdullah Ahmad Yusuf (Role A — Backend, STB Armbian, Layanan Integrasi TST)
+  - `18224095` — Sirojul Firdaus (Role B — Aplikasi Mobile Expo PWAM)
+- **Kelompok / Set Integrasi:** `k01-Lululala` — **SET A** (bersama SetaraSehat & JejakNusantara)
+- **URL Core Microservice Live (STB):** `https://lululala.stei.fun/api`
+- **Dokumentasi OpenAPI Core:**
+  - Swagger UI: `https://lululala.stei.fun/api/docs`
+  - ReDoc: `https://lululala.stei.fun/api/redoc`
+  - OpenAPI JSON: `https://lululala.stei.fun/api/openapi.json`
+- **URL Layanan Integrasi (di luar STB):**
+  - Publik (Cloudflare Tunnel): `https://lululala-int.stei.fun/integration` (Swagger: `https://lululala-int.stei.fun/integration/docs`)
+  - Lokal: `http://127.0.0.1:8001/integration`
 - **Akun Demo Aplikasi:** `demo@lululala.id` / `Demo1234!`
 
 ## Struktur Repositori
 
 ```text
 lululala/
-├── backend/                # FastAPI Modular Monolith (IAM, Monitoring, Risk) + Nginx Gateway + Docker
+├── backend/                # FastAPI Modular Monolith (IAM, Monitoring, Risk) + Nginx Gateway + Docker (STB)
 │   ├── app/
 │   │   ├── main.py
 │   │   ├── config.py
+│   │   ├── api_docs.py
 │   │   ├── shared/event_bus.py
 │   │   └── modules/
 │   │       ├── iam/router.py
@@ -30,13 +38,6 @@ lululala/
 │   └── .env.example
 ├── integration/            # Layanan Integrasi Tugas 3 (ACL + Orchestrator, berjalan di luar STB)
 │   ├── app/
-<<<<<<< Updated upstream
-│   ├── tests/test_integration.py
-│   ├── requirements.txt
-│   ├── .env.example
-│   └── README.txt
-└── mobile/                 # React Native (Expo SDK 58) App, desain Hi-Fi Figma "Lululala"
-=======
 │   │   ├── clients/        # ACL client per sumber (LintasSiaga, SetaraSehat, JejakNusantara, Open-Meteo)
 │   │   ├── services/       # Orchestrator gabungan + fallback/cache TTL
 │   │   └── routers/        # Endpoint /integration/*
@@ -45,7 +46,6 @@ lululala/
 │   ├── .env.example
 │   └── README.txt          # Dokumentasi arsitektur, konfigurasi, curl, dan mekanisme fallback
 └── mobile/                 # React Native (Expo SDK 58) App "LintasSiaga", desain Hi-Fi Figma
->>>>>>> Stashed changes
     ├── App.js              # memuat font Plus Jakarta Sans
     ├── app.json
     ├── PLAN_HIFI.md        # rencana & keputusan desain Hi-Fi
@@ -56,15 +56,13 @@ lululala/
         ├── assets/svg/     # aset SVG dari Figma (logo, tekstur header, penanda)
         ├── context/AuthContext.js   # sesi JWT di expo-secure-store, logout otomatis 401
         ├── navigation/AppNavigator.js
-        ├── services/ApiService.js   # microservice + API kelompok Health/Tourism
+        ├── services/ApiService.js   # microservice + layanan integrasi / mitra Health & Tourism
         ├── hooks/useMuat.js
         ├── utils/          # jadwal, geo, cuaca, waktu, lokasi, validasi
         └── screens/        # Login, Daftar, Beranda, TambahRute, DetailRute, Peta,
                             # DetailTitikRawan, Lapor, LaporanTerkirimModal, Profil
 ```
 
-<<<<<<< Updated upstream
-=======
 ---
 
 ## Kontrak API & Autentikasi (Core Microservice)
@@ -187,7 +185,6 @@ Integrasi lintas kelompok **SET A (Kelas K01)** dilakukan secara dua arah dengan
 
 ---
 
->>>>>>> Stashed changes
 ## Menjalankan Backend
 
 ### 1. Dengan Docker (STB Armbian / Server)
@@ -201,9 +198,16 @@ curl -i http://127.0.0.1:8080/api/health
 
 ### 2. Pengujian Otomatis Lokal (Windows PowerShell)
 ```powershell
+# Backend Core Microservice (11/11 test suite)
 cd backend
 .\.venv\Scripts\python.exe -m tests.test_api
+
+# Layanan Integrasi Tugas 3 (6/6 test suite — termasuk simulasi mitra offline/401/403/503)
+cd ..\integration
+.\.venv\Scripts\python.exe -m tests.test_integration
 ```
+
+---
 
 ## Menjalankan Aplikasi Mobile (Expo Go)
 ```powershell

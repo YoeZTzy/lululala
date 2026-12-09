@@ -53,7 +53,7 @@ def load_settings() -> Settings:
         open_meteo_url=_clean_url(os.getenv("OPEN_METEO_URL", ""), "https://api.open-meteo.com/v1/forecast"),
         bandung_lat=float(os.getenv("BANDUNG_LAT", "-6.9175")),
         bandung_lon=float(os.getenv("BANDUNG_LON", "107.6191")),
-        http_timeout_seconds=float(os.getenv("HTTP_TIMEOUT_SECONDS", "7.0")),
+        http_timeout_seconds=float(os.getenv("HTTP_TIMEOUT_SECONDS", "12.0")),
         cache_ttl_seconds=int(os.getenv("CACHE_TTL_SECONDS", "300")),
         detail_cache_ttl_seconds=int(os.getenv("DETAIL_CACHE_TTL_SECONDS", "1800")),
     )

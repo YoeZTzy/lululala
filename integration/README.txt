@@ -62,7 +62,7 @@ Salin `.env.example` menjadi `.env` di dalam folder `integration/` (JANGAN commi
   BANDUNG_LAT=-6.9175
   BANDUNG_LON=107.6191
 
-  HTTP_TIMEOUT_SECONDS=7.0
+  HTTP_TIMEOUT_SECONDS=12.0
   CACHE_TTL_SECONDS=300
   DETAIL_CACHE_TTL_SECONDS=1800
 
@@ -86,8 +86,16 @@ B. Linux / macOS:
   # Edit file .env dan isi API key yang sesuai
   uvicorn app.main:app --host 0.0.0.0 --port 8001 --reload
 
+C. Publikasi HTTPS via Cloudflare Tunnel (di luar STB):
+  Untuk akses publik dari aplikasi mobile release (HTTPS wajib di Android),
+  hubungkan port lokal 8001 ke hostname publik:
+    https://lululala-int.stei.fun/integration
+  menggunakan Cloudflare Tunnel (`k01-lululala-int` -> `http://localhost:8001`):
+    cloudflared tunnel run --token <CLOUDFLARE_TUNNEL_TOKEN>
+
 Dokumentasi interaktif (Swagger UI) tersedia di:
-  http://127.0.0.1:8001/integration/docs
+  - Lokal  : http://127.0.0.1:8001/integration/docs
+  - Publik : https://lululala-int.stei.fun/integration/docs
 
 
 4. DAFTAR ENDPOINT
@@ -161,8 +169,9 @@ curl -X POST http://127.0.0.1:8001/integration/sync/weather
 6. MEKANISME RESILIENCE & FALLBACK
 --------------------------------------------------------------------------------
   1. Timeout per Request Eksternal:
-     Setiap panggilan HTTP keluar dibatasi `HTTP_TIMEOUT_SECONDS` (default 7 dtk)
-     agar layanan tidak menggantung saat STB mitra lambat/offline.
+     Setiap panggilan HTTP keluar dibatasi `HTTP_TIMEOUT_SECONDS` (default 12 dtk,
+     disesuaikan karena STB mitra kadang membutuhkan ~10 dtk) agar layanan tidak
+     menggantung saat STB mitra lambat/offline.
   2. In-Memory TTL Cache + Stale Fallback:
      - Daftar faskes/destinasi di-cache 5 menit (`CACHE_TTL_SECONDS=300`).
      - Detail koordinat & cerita JejakNusantara di-cache 30 menit
