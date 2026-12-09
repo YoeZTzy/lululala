@@ -4,7 +4,7 @@ import MapView, { Marker } from 'react-native-maps';
 import * as Haptics from 'expo-haptics';
 import { ArrowLeft, MapPin, ThumbsUp, X } from 'lucide-react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { BadgeStatus, JENIS, KeadaanError, Penanda, Skeleton, Tombol } from '../components';
+import { BadgeStatus, JENIS, KeadaanError, LABEL_BANTAH, Penanda, Skeleton, Tombol } from '../components';
 import BilahStatus from '../components/BilahStatus';
 import TombolBulat from '../components/TombolBulat';
 import { useAuth } from '../context/AuthContext';
@@ -20,15 +20,6 @@ import { jamDari } from '../utils/waktu';
 const TINGGI_PETA = 248; // 280 di Figma dikurangi 32 status bar
 const TUMPANG = 34;
 const BARIS_LINIMASA = 28; // tinggi baris + jarak antarbaris linimasa
-
-// Kalimat bantahan per jenis ("Sudah surut" di Figma untuk genangan).
-const LABEL_BANTAH = {
-  genangan: 'Sudah surut',
-  banjir: 'Sudah surut',
-  macet_parah: 'Sudah lancar',
-  jalan_rusak: 'Sudah diperbaiki',
-  kecelakaan: 'Sudah ditangani',
-};
 
 function penjelasanSkor(d, hujan) {
   const konfirmasi = d.reports.reduce((s, r) => s + r.confirmations, 0);

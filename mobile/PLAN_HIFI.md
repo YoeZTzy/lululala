@@ -59,7 +59,7 @@ Endpoint mitra (`/api/route-risk`, `/api/hazards?bbox`, `/api/cities/{kota}/summ
 5. **Prakiraan hujan di Detail Rute:** backend hanya punya hujan observasi. Rencana: baris faktor cuaca bertuliskan "Hujan terkini" dari `weather_factor`, bukan "Prakiraan · Open-Meteo".
 
 ## API kelompok lain
-`EXPO_PUBLIC_HEALTH_API_URL`, `EXPO_PUBLIC_HEALTH_API_KEY`, `EXPO_PUBLIC_TOURISM_API_URL`, `EXPO_PUBLIC_TOURISM_API_KEY`. Fungsi `getFaskes()` dan `getDestinasi()` mengembalikan mock bila URL kosong (`// TODO`). Belum ditampilkan di layar karena Figma tidak punya slotnya.
+Lewat layanan integrasi Lululala (`EXPO_PUBLIC_INTEGRATION_URL`), bukan langsung ke mitra: aplikasi tidak menyimpan key mitra. Lihat `ApiService.getFaskes()` dan kawan-kawan.
 
 ## Verifikasi per fase
 - `npx expo start` tanpa error bundler, plus `npx expo export --platform android` sebagai cek kompilasi tanpa perangkat.

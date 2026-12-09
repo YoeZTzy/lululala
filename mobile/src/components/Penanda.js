@@ -1,5 +1,6 @@
 import { StyleSheet, View } from 'react-native';
 import { SvgXml } from 'react-native-svg';
+import { Cross, Landmark } from 'lucide-react-native';
 import { penandaHalo, penandaHaloBesar, penandaLokasiSaya } from '../assets/svg';
 import { colors } from '../theme';
 import { IkonJenis } from './IkonJenis';
@@ -45,7 +46,43 @@ export function PenandaLokasiSaya({ ukuran = 36 }) {
   return <SvgXml xml={penandaLokasiSaya} width={ukuran} height={ukuran} />;
 }
 
+// Laporan warga yang belum menjadi titik rawan: lebih kecil dan pucat, tanpa halo.
+// Tanpa opacity/elevation: di Android keduanya menimbulkan kotak abu-abu pada snapshot Marker.
+export function PenandaLaporan({ jenis, ukuran = 30 }) {
+  return (
+    <View style={[styles.laporan, { width: ukuran, height: ukuran, borderRadius: ukuran / 2 }]}>
+      <IkonJenis jenis={jenis} size={ukuran * 0.5} color={colors.risiko.hindari} strokeWidth={2} />
+    </View>
+  );
+}
+
+// Lapisan mitra di Peta, warna netral agar tidak terbaca sebagai bahaya.
+// Faskes = kotak membulat + Cross, Wisata = lingkaran + Landmark.
+export function PenandaTempat({ jenis, ukuran = 30 }) {
+  const faskes = jenis === 'faskes';
+  const Ikon = faskes ? Cross : Landmark;
+  return (
+    <View style={[styles.tempat, { width: ukuran, height: ukuran, borderRadius: faskes ? ukuran * 0.3 : ukuran / 2 }]}>
+      <Ikon size={ukuran * 0.5} color={colors.brand.biruTua} strokeWidth={2.25} />
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
+  tempat: {
+    backgroundColor: colors.permukaan.kartu,
+    borderWidth: 2,
+    borderColor: colors.brand.biruTua,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  laporan: {
+    backgroundColor: colors.risiko.hindariBg,
+    borderWidth: 2,
+    borderColor: colors.permukaan.kartu,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   inti: {
     position: 'absolute',
     borderColor: colors.permukaan.kartu,

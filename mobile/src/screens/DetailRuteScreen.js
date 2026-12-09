@@ -24,7 +24,7 @@ import { labelHujan } from '../utils/cuaca';
 import { regionUntuk } from '../utils/geo';
 import { formatJam, labelHari } from '../utils/jadwal';
 import { asalTujuan, titikGarisMini, ujungRute } from '../utils/rute';
-import { jamDari, relatif } from '../utils/waktu';
+import { jamDari, labelWaktuCuaca, relatif } from '../utils/waktu';
 
 const TINGGI_PETA = 298; // 330 di Figma dikurangi 32 status bar
 const TUMPANG = 34; // lembar detail menutupi bagian bawah peta
@@ -209,8 +209,8 @@ export default function DetailRuteScreen({ navigation, route }) {
                   <ItemTitikRawan
                     jenis="Cuaca"
                     ikon={<CloudRain size={16} color={colors.teks.terbalik} strokeWidth={1.75} />}
-                    judul={`${hujan.label} saat ini`}
-                    keterangan={`Open-Meteo · ${jamDari(data.cuaca.recorded_at)}`}
+                    judul={labelWaktuCuaca(data.cuaca.recorded_at)?.basi ? `${hujan.label} (data lama)` : `${hujan.label} saat ini`}
+                    keterangan={`Open-Meteo · ${labelWaktuCuaca(data.cuaca.recorded_at)?.teks || '-'}`}
                     nilai={hujan.singkat}
                     fraksi={hujan.fraksi}
                     terakhir

@@ -14,6 +14,8 @@ import PilihLokasiScreen from '../screens/PilihLokasiScreen';
 import DetailRuteScreen from '../screens/DetailRuteScreen';
 import PetaScreen from '../screens/PetaScreen';
 import DetailTitikRawanScreen from '../screens/DetailTitikRawanScreen';
+import DetailFaskesScreen from '../screens/DetailFaskesScreen';
+import DetailDestinasiScreen from '../screens/DetailDestinasiScreen';
 import LaporScreen from '../screens/LaporScreen';
 import ProfilScreen from '../screens/ProfilScreen';
 import LaporanTerkirimModal from '../screens/LaporanTerkirimModal';
@@ -27,7 +29,7 @@ const PetaNav = createNativeStackNavigator();
 const tanpaHeader = { headerShown: false, contentStyle: { backgroundColor: colors.permukaan.latar } };
 
 // Layar detail di dalam tab: tab bar disembunyikan.
-const LAYAR_TANPA_TAB = ['TambahRute', 'PilihLokasi', 'DetailRute', 'DetailTitikRawan'];
+const LAYAR_TANPA_TAB = ['TambahRute', 'PilihLokasi', 'DetailRute', 'DetailTitikRawan', 'DetailFaskes', 'DetailDestinasi'];
 
 function opsiTab(route) {
   const nama = getFocusedRouteNameFromRoute(route);
@@ -42,6 +44,8 @@ function BerandaStack() {
       <BerandaNav.Screen name="PilihLokasi" component={PilihLokasiScreen} />
       <BerandaNav.Screen name="DetailRute" component={DetailRuteScreen} />
       <BerandaNav.Screen name="DetailTitikRawan" component={DetailTitikRawanScreen} />
+      <BerandaNav.Screen name="DetailFaskes" component={DetailFaskesScreen} />
+      <BerandaNav.Screen name="DetailDestinasi" component={DetailDestinasiScreen} />
     </BerandaNav.Navigator>
   );
 }
@@ -51,6 +55,8 @@ function PetaStack() {
     <PetaNav.Navigator screenOptions={tanpaHeader}>
       <PetaNav.Screen name="Peta" component={PetaScreen} />
       <PetaNav.Screen name="DetailTitikRawan" component={DetailTitikRawanScreen} />
+      <PetaNav.Screen name="DetailFaskes" component={DetailFaskesScreen} />
+      <PetaNav.Screen name="DetailDestinasi" component={DetailDestinasiScreen} />
     </PetaNav.Navigator>
   );
 }

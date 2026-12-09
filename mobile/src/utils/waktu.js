@@ -35,6 +35,18 @@ export function umurMenit(iso, sekarang = new Date()) {
 }
 
 const BULAN = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
+
+// Data cuaca lebih tua dari ini tidak boleh ditampilkan sebagai kondisi "saat ini".
+export const BATAS_CUACA_SEGAR_MENIT = 180;
+
+// Kesegaran recorded_at cuaca: { basi: false, teks: '20 mnt lalu' } atau { basi: true, teks: '22 Nov, 06.05' }.
+export function labelWaktuCuaca(iso, sekarang = new Date()) {
+  if (!iso) return null;
+  const t = new Date(iso);
+  if (Number.isNaN(t.getTime())) return null;
+  if (umurMenit(iso, sekarang) <= BATAS_CUACA_SEGAR_MENIT) return { basi: false, teks: relatif(iso, sekarang).toLowerCase() };
+  return { basi: true, teks: `${t.getDate()} ${BULAN[t.getMonth()]}, ${jamDari(iso)}` };
+}
 export function bulanTahun(iso) {
   if (!iso) return '';
   const t = new Date(iso);

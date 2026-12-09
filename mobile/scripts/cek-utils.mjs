@@ -3,8 +3,16 @@ import assert from 'node:assert/strict';
 import { formatJam, keberangkatanBerikutnya, labelHari, labelSisa, parseJam } from '../src/utils/jadwal.js';
 import { bboxDariRegion, fraksiPadaRute, formatJarak } from '../src/utils/geo.js';
 import { labelHujan } from '../src/utils/cuaca.js';
-import { relatif } from '../src/utils/waktu.js';
+import { labelWaktuCuaca, relatif } from '../src/utils/waktu.js';
 import { petakanGalat422 } from '../src/utils/galatApi.js';
+import {
+  cuplikan,
+  lengkapiKoordinat,
+  persenKesiapan,
+  pilihTanpaKoordinat,
+  punyaKoordinat,
+  urlRuteMaps,
+} from '../src/utils/mitra.js';
 
 assert.deepEqual(parseJam('06:45'), { jam: 6, menit: 45 });
 assert.equal(parseJam('24:00'), null);
@@ -49,5 +57,62 @@ assert.equal(g2.message, 'Lokasi tujuan tidak valid.', 'pesan sama digabung');
 assert.equal(petakanGalat422([{ loc: ['body', 'name'] }, { loc: ['body', 'days'] }]).message, 'Data belum valid, cek kembali isianmu.');
 assert.equal(petakanGalat422('teks').message, 'Data belum valid, cek kembali isianmu.');
 assert.ok(!/Input should/.test(petakanGalat422([{ loc: ['body', 'aneh'], msg: 'Input should be a valid string' }]).message));
+
+// Kesegaran cuaca: relatif bila <= 3 jam, tanggal bila lebih (jangan klaim kondisi kini).
+{
+  const kini = new Date(2026, 11, 8, 9, 0);
+  const iso = (d) => d.toISOString();
+  assert.deepEqual(labelWaktuCuaca(iso(new Date(2026, 11, 8, 8, 40)), kini), { basi: false, teks: '20 mnt lalu' });
+  assert.deepEqual(labelWaktuCuaca(iso(new Date(2026, 11, 8, 6, 0)), kini), { basi: false, teks: '3 jam lalu' }, 'tepat 3 jam masih segar');
+  assert.deepEqual(labelWaktuCuaca(iso(new Date(2026, 11, 8, 5, 59)), kini), { basi: true, teks: '8 Des, 05.59' });
+  assert.deepEqual(labelWaktuCuaca(iso(new Date(2026, 10, 22, 6, 5)), kini), { basi: true, teks: '22 Nov, 06.05' });
+  assert.equal(labelWaktuCuaca(null, kini), null);
+  assert.equal(labelWaktuCuaca('bukan-tanggal', kini), null);
+}
+
+// Data mitra: pemilihan destinasi tanpa koordinat & pelengkapan koordinat terbatas.
+assert.equal(punyaKoordinat({ lat: 0, lon: 0 }), false, 'faskes dari readiness (0,0) = tanpa koordinat');
+assert.equal(punyaKoordinat({ lat: null, lon: null }), false);
+assert.equal(punyaKoordinat({ lat: -6.9, lon: 107.6 }), true);
+const daftarWisata = Array.from({ length: 7 }, (_, i) => ({ id: `d${i}`, lat: i === 1 ? -6.9 : null, lon: i === 1 ? 107.6 : null }));
+assert.deepEqual(
+  pilihTanpaKoordinat(daftarWisata).map((d) => d.id),
+  ['d0', 'd2', 'd3', 'd4', 'd5'],
+  'maks 5, yang sudah berkoordinat dilewati'
+);
+assert.deepEqual(pilihTanpaKoordinat(daftarWisata, 2).map((d) => d.id), ['d0', 'd2']);
+{
+  let aktif = 0;
+  let puncak = 0;
+  const diminta = [];
+  const cache = new Map([['d0', { lat: -6.8, lon: 107.5 }]]);
+  const hasil = await lengkapiKoordinat(
+    daftarWisata,
+    async (d) => {
+      diminta.push(d.id);
+      aktif += 1;
+      puncak = Math.max(puncak, aktif);
+      await new Promise((r) => setTimeout(r, 5));
+      aktif -= 1;
+      if (d.id === 'd3') throw new Error('gagal');
+      return { lat: -6.91, lon: 107.61 };
+    },
+    { cache, paralel: 2 }
+  );
+  assert.ok(!diminta.includes('d0'), 'koordinat dari cache tidak diminta ulang');
+  assert.deepEqual(diminta, ['d2', 'd3', 'd4', 'd5', 'd6'], 'maks 5 permintaan');
+  assert.ok(puncak <= 2, 'paralel dibatasi');
+  assert.equal(hasil.filter(punyaKoordinat).length, 6, 'd3 gagal tetap tanpa koordinat');
+  assert.equal(cache.get('d2').lat, -6.91, 'hasil disimpan ke cache');
+}
+assert.equal(persenKesiapan(0.82), 82);
+assert.equal(persenKesiapan(76), 76);
+assert.equal(persenKesiapan(null), null);
+assert.equal(
+  urlRuteMaps({ lat: -6.9, lon: 107.6 }, { lat: -6.8, lon: 107.5 }),
+  'https://www.google.com/maps/dir/?api=1&origin=-6.8,107.5&destination=-6.9,107.6&travelmode=driving'
+);
+assert.equal(cuplikan('a b c', 140), 'a b c');
+assert.ok(cuplikan('kata '.repeat(60), 40).endsWith('…'));
 
 console.log('cek-utils: semua lolos');
