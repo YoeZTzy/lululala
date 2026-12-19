@@ -1,13 +1,13 @@
 # Rencana Hi-Fi Lululala (mobile)
 
-> Nama aplikasi berganti dari LintasSiaga ke Lululala; file Figma dan koleksi token masih bernama LintasSiaga.
+> Seluruh nama proyek dan aplikasi diseragamkan menjadi **Lululala**.
 
 Branch: `feat/aplikasi-hifi` · Sumber desain: Figma `7xbGb6IY7blGpgDG1eQZLZ`, halaman Hi-Fi (section `10:267`).
 
 ## Yang sudah dibaca dari Figma
 - Struktur halaman (metadata): 10 layar, frame "Fondasi" (logo, 34 ikon Lucide, 17 komponen).
 - Screenshot semua layar dan sebagian komponen.
-- Token warna (`get_variable_defs`, koleksi "LintasSiaga · Warna"):
+- Token warna (`get_variable_defs`, koleksi "Lululala · Warna"):
   `brand/biru-tua #0C447C`, `brand/biru #185FA5`, `brand/langit-50 #E6F1FB`, `brand/langit-100 #B5D4F4`, `brand/amber #EF9F27`, `brand/amber-50 #FAEEDA`, `brand/amber-800 #633806`, `risiko/aman #1D9E75`, `risiko/aman-bg #E1F5EE`, `risiko/aman-teks #085041`, `risiko/waspada #EF9F27`, `risiko/waspada-teks #633806`, `risiko/hindari #E24B4A`, `risiko/hindari-teks #791F1F`, `teks/utama #14213D`, `teks/sekunder #5B6675`, `teks/samar #8A94A3`, `teks/terbalik #FFFFFF`, `permukaan/latar #F5F8FC`, `permukaan/kartu #FFFFFF`, `garis/halus #E3E9F0`.
   Belum terlihat di node Beranda: `brand/biru-cerah`, `risiko/waspada-bg`, `risiko/hindari-bg`, `permukaan/isian`. Akan dibaca dari node lain di fase (a). Kalau tetap tidak ada, dipakai nilai cadangan dari brief.
 - `get_design_context` per layar/komponen dibaca di awal fase masing-masing, supaya nilai spacing, radius, dan tipografi diambil tepat saat dipakai.

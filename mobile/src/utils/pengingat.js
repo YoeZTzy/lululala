@@ -1,7 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
 // shortcut: pengingat hanya disimpan lokal (backend belum punya field/notifikasi); pindah ke backend bila notifikasi push dibuat.
-const KUNCI = 'lintassiaga.pengingat';
+const KUNCI = 'lululala.pengingat';
 
 async function baca() {
   try {

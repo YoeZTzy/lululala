@@ -4,8 +4,8 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import ApiService, { setUnauthorizedHandler } from '../services/ApiService';
 
 // Kunci SecureStore hanya boleh [A-Za-z0-9._-].
-const KUNCI_TOKEN = 'lintassiaga.token';
-const KUNCI_USER = 'lintassiaga.user';
+const KUNCI_TOKEN = 'lululala.token';
+const KUNCI_USER = 'lululala.user';
 // Kunci lama (AsyncStorage) dari versi sebelumnya, dimigrasikan sekali lalu dihapus.
 const KUNCI_LAMA = ['@lululala_token', '@lululala_user'];
 

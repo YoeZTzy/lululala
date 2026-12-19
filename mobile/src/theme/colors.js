@@ -1,4 +1,4 @@
-// Token dari koleksi Figma "LintasSiaga · Warna". Nama grup sama; tanda hubung jadi camelCase
+// Token dari koleksi Figma "Lululala · Warna". Nama grup sama; tanda hubung jadi camelCase
 // (mis. risiko/hindari-bg -> colors.risiko.hindariBg).
 export const colors = {
   brand: {
